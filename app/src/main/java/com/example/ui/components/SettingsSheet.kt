@@ -80,7 +80,8 @@ fun SettingsSheet(
     onApplyCustomColor: (String?) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
     onOpenAdmin: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onSignInSuccess: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -88,6 +89,10 @@ fun SettingsSheet(
         mutableStateOf(preferences.customColorHex ?: "#0F766E")
     }
     var hexError by remember { mutableStateOf(false) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val credentialManager = remember(context) { androidx.credentials.CredentialManager.create(context) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -306,43 +311,92 @@ fun SettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(strings.accountLabel, style = MaterialTheme.typography.labelLarge)
-                    if (!userEmail.isNullOrBlank()) {
-                        Text(userEmail, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    }
-                    Text(
-                        text = if (isAdmin) strings.roleAdmin else strings.roleStudent,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isAdmin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    if (isAdmin) {
+                    if (userEmail == null) {
+                        Text(
+                            text = strings.roleStudent,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!authError.isNullOrBlank()) {
+                            Text(
+                                text = authError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         Button(
                             onClick = {
+                                authError = null
+                                isSigningIn = true
+                                com.example.auth.onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onAuthSuccess = {
+                                        isSigningIn = false
+                                        onSignInSuccess?.invoke()
+                                    },
+                                    onAuthError = { msg ->
+                                        isSigningIn = false
+                                        authError = msg
+                                    },
+                                    onAuthCancelled = {
+                                        isSigningIn = false
+                                    }
+                                )
+                            },
+                            enabled = !isSigningIn,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_google_sign_in_button")
+                        ) {
+                            if (isSigningIn) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Text(strings.signInWithGoogle)
+                            }
+                        }
+                    } else {
+                        Text(userEmail, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = if (isAdmin) strings.roleAdmin else strings.roleStudent,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isAdmin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (isAdmin) {
+                            Button(
+                                onClick = {
+                                    onDismiss()
+                                    onOpenAdmin()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("open_admin_panel_button")
+                            ) {
+                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.openAdminPanel)
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
                                 onDismiss()
-                                onOpenAdmin()
+                                onSignOut()
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("open_admin_panel_button")
+                                .testTag("sign_out_button")
                         ) {
-                            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(strings.openAdminPanel)
+                            Text(strings.signOut)
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onSignOut()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(strings.signOut)
                     }
                 }
             }

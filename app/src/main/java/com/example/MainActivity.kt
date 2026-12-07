@@ -120,14 +120,9 @@ private fun AppRoot() {
     RgsiAppTheme(preferences = preferences) {
         val user = currentUser
         if (user == null) {
-            AuthScreen(
-                language = preferences.language,
-                onToggleLanguage = {
-                    scope.launch {
-                        val next = if (preferences.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
-                        prefsRepo.setLanguage(next)
-                    }
-                },
+            GuestAppShell(
+                preferences = preferences,
+                prefsRepo = prefsRepo,
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser }
             )
         } else {
@@ -141,6 +136,280 @@ private fun AppRoot() {
                 )
             }
         }
+    }
+}
+
+/**
+ * Instant read-only student experience using bundled 1st Semester 2026 schedule data.
+ * Makes ZERO Firestore calls until the user signs in with Google.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GuestAppShell(
+    preferences: UserPreferences,
+    prefsRepo: PreferencesRepository,
+    onAuthSuccess: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val strings = remember(preferences.language) { AppStrings(preferences.language) }
+    var currentTab by remember { mutableStateOf(AppTab.HOME) }
+    var showSettings by remember { mutableStateOf(false) }
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(preferences.performanceMode) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            val delayMs = if (preferences.performanceMode == com.example.data.PerformanceMode.LITE) {
+                60_000L
+            } else {
+                1_000L
+            }
+            kotlinx.coroutines.delay(delayMs)
+        }
+    }
+
+    LaunchedEffect(preferences.notificationsEnabled, preferences.language) {
+        if (preferences.notificationsEnabled) {
+            com.example.notifications.ClassReminderScheduler.scheduleTodayReminders(
+                context = context.applicationContext,
+                routine = com.example.data.DefaultScheduleData.routineEntries,
+                language = preferences.language,
+                prefsRepo = prefsRepo
+            )
+        }
+    }
+
+    val routineState = remember {
+        UiState.Success(
+            com.example.data.SyncSnapshot(
+                items = com.example.data.DefaultScheduleData.routineEntries,
+                isFromCache = false,
+                isFromCloud = false
+            )
+        )
+    }
+    val examsState = remember {
+        UiState.Success(
+            com.example.data.SyncSnapshot(
+                items = com.example.data.DefaultScheduleData.examEntries,
+                isFromCache = false,
+                isFromCloud = false
+            )
+        )
+    }
+    val noticesState = remember {
+        UiState.Success(
+            com.example.data.SyncSnapshot(
+                items = com.example.data.DefaultScheduleData.initialNotices,
+                isFromCache = false,
+                isFromCloud = false
+            )
+        )
+    }
+
+    val navItems = remember(strings) {
+        listOf(
+            NavDestination(AppTab.HOME, strings.tabHome, Icons.Filled.Home, Icons.Outlined.Home),
+            NavDestination(AppTab.ROUTINE, strings.tabRoutine, Icons.Filled.ViewWeek, Icons.Outlined.ViewWeek),
+            NavDestination(AppTab.CALENDAR, strings.tabCalendar, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+            NavDestination(AppTab.EXAMS, strings.tabExams, Icons.Filled.School, Icons.Outlined.School),
+            NavDestination(AppTab.NOTICES, strings.tabNotices, Icons.Filled.Campaign, Icons.Outlined.Campaign)
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 680.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    title = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = strings.appTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = strings.semesterLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val next = if (preferences.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+                                    prefsRepo.setLanguage(next)
+                                }
+                            },
+                            modifier = Modifier.testTag("topbar_language_toggle")
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showSettings = true },
+                            modifier = Modifier.testTag("topbar_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = strings.settingsTitle,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        windowInsets = WindowInsets.navigationBars
+                    ) {
+                        navItems.forEach { dest ->
+                            val selected = currentTab == dest.tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = dest.tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = dest.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("nav_tab_${dest.tab.route}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        navItems.forEach { dest ->
+                            val selected = currentTab == dest.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = dest.tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label) }
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 720.dp)
+                    ) {
+                        when (currentTab) {
+                            AppTab.HOME -> HomeScreen(
+                                routineState = routineState,
+                                examsState = examsState,
+                                nowMillis = nowMillis,
+                                strings = strings,
+                                onOpenExams = { currentTab = AppTab.EXAMS },
+                                onOpenRoutine = { currentTab = AppTab.ROUTINE }
+                            )
+                            AppTab.ROUTINE -> RoutineScreen(
+                                routineState = routineState,
+                                nowMillis = nowMillis,
+                                strings = strings
+                            )
+                            AppTab.CALENDAR -> CalendarScreen(
+                                routineState = routineState,
+                                examsState = examsState,
+                                nowMillis = nowMillis,
+                                strings = strings
+                            )
+                            AppTab.EXAMS -> ExamsScreen(
+                                examsState = examsState,
+                                nowMillis = nowMillis,
+                                performanceMode = preferences.performanceMode,
+                                strings = strings
+                            )
+                            AppTab.NOTICES, AppTab.ADMIN -> NoticesScreen(
+                                noticesState = noticesState,
+                                strings = strings
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSettings) {
+        SettingsSheet(
+            preferences = preferences,
+            strings = strings,
+            userEmail = null,
+            isAdmin = false,
+            onDismiss = { showSettings = false },
+            onSetLanguage = { lang -> scope.launch { prefsRepo.setLanguage(lang) } },
+            onSetThemeMode = { mode -> scope.launch { prefsRepo.setThemeMode(mode) } },
+            onSetPerformanceMode = { mode -> scope.launch { prefsRepo.setPerformanceMode(mode) } },
+            onSelectSwatch = { idx -> scope.launch { prefsRepo.setSwatchIndex(idx) } },
+            onApplyCustomColor = { hex -> scope.launch { prefsRepo.setCustomColorHex(hex) } },
+            onSetNotifications = { enabled -> scope.launch { prefsRepo.setNotificationsEnabled(enabled) } },
+            onOpenAdmin = {},
+            onSignOut = {},
+            onSignInSuccess = {
+                showSettings = false
+                onAuthSuccess()
+            }
+        )
     }
 }
 
