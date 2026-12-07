@@ -1,0 +1,205 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default-deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTime(t) {
+      return t is string && t.size() == 5 && t.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidIsoDate(d) {
+      return d is string && d.size() == 10 && d.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isSafeImageUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        url.matches('^https://(raw\\.githubusercontent\\.com|firebasestorage\\.googleapis\\.com|images\\.unsplash\\.com|i\\.imgur\\.com)/[^\\s]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'sakib.sadman.jim@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidRoutineEntry(data) {
+      return data.scope == 'public' &&
+        data.dayOfWeek in ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'] &&
+        data.startPeriod is int && data.startPeriod >= 1 && data.startPeriod <= 7 &&
+        data.endPeriod is int && data.endPeriod >= data.startPeriod && data.endPeriod <= 7 &&
+        isValidTime(data.startTime) &&
+        isValidTime(data.endTime) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        isValidHexColor(data.subjectColorHex) &&
+        data.teacher is string && data.teacher.size() <= 100 &&
+        data.teacherCode is string && data.teacherCode.size() <= 16 &&
+        data.room is string && data.room.size() <= 60 &&
+        (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 160)) &&
+        data.freePeriod is bool &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExamEntry(data) {
+      return data.scope == 'public' &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.subjectCode is string && data.subjectCode.size() >= 1 && data.subjectCode.size() <= 24 &&
+        isValidHexColor(data.subjectColorHex) &&
+        isValidIsoDate(data.dateIso) &&
+        isValidTime(data.startTime) &&
+        isValidTime(data.endTime) &&
+        (!('room' in data) || data.room == null || (data.room is string && data.room.size() <= 60)) &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNoticeEntry(data) {
+      return data.scope == 'public' &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 3000 &&
+        isValidIsoDate(data.publishedDateIso) &&
+        data.pinned is bool &&
+        (!('imageUrl' in data) || data.imageUrl == null || isSafeImageUrl(data.imageUrl)) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Admin Roles (Strict: only own doc get, never writable by clients) ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Weekly Class Routine ---
+    match /routine_entries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().scope == 'public';
+      allow list: if isSignedIn() && existing().scope == 'public';
+
+      allow create: if isSignedIn() &&
+        isValidId(entryId) &&
+        incoming().keys().hasAll([
+          'scope', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
+          'freePeriod', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'scope', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
+          'note', 'freePeriod', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoutineEntry(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(entryId) &&
+        isValidRoutineEntry(incoming()) &&
+        incoming().scope == existing().scope &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
+          'note', 'freePeriod', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(entryId) && isAdmin();
+    }
+
+    // --- Exams ---
+    match /exams/{examId} {
+      allow get: if isSignedIn() && isValidId(examId) && existing().scope == 'public';
+      allow list: if isSignedIn() && existing().scope == 'public';
+
+      allow create: if isSignedIn() &&
+        isValidId(examId) &&
+        incoming().keys().hasAll([
+          'scope', 'subject', 'subjectCode', 'subjectColorHex',
+          'dateIso', 'startTime', 'endTime', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'scope', 'subject', 'subjectCode', 'subjectColorHex',
+          'dateIso', 'startTime', 'endTime', 'room', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidExamEntry(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(examId) &&
+        isValidExamEntry(incoming()) &&
+        incoming().scope == existing().scope &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'subject', 'subjectCode', 'subjectColorHex',
+          'dateIso', 'startTime', 'endTime', 'room', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(examId) && isAdmin();
+    }
+
+    // --- Notices ---
+    match /notices/{noticeId} {
+      allow get: if isSignedIn() && isValidId(noticeId) && existing().scope == 'public';
+      allow list: if isSignedIn() && existing().scope == 'public';
+
+      allow create: if isSignedIn() &&
+        isValidId(noticeId) &&
+        incoming().keys().hasAll([
+          'scope', 'title', 'body', 'publishedDateIso',
+          'pinned', 'authorName', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'scope', 'title', 'body', 'publishedDateIso',
+          'pinned', 'imageUrl', 'authorName', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidNoticeEntry(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(noticeId) &&
+        isValidNoticeEntry(incoming()) &&
+        incoming().scope == existing().scope &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'body', 'publishedDateIso', 'pinned',
+          'imageUrl', 'authorName', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(noticeId) && isAdmin();
+    }
+  }
+}

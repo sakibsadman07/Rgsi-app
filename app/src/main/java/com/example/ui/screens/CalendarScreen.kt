@@ -1,0 +1,401 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Weekend
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.data.ClassDay
+import com.example.data.ExamEntry
+import com.example.data.RoutineEntry
+import com.example.data.SyncSnapshot
+import com.example.data.UiState
+import com.example.data.parseHexColor
+import com.example.ui.components.CreditFooter
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.RoutinePeriodCard
+import com.example.util.AppStrings
+import com.example.util.LocaleUtils
+import java.util.Calendar
+
+@Composable
+fun CalendarScreen(
+    routineState: UiState<SyncSnapshot<RoutineEntry>>,
+    examsState: UiState<SyncSnapshot<ExamEntry>>,
+    nowMillis: Long,
+    strings: AppStrings
+) {
+    val todayCal = remember(nowMillis / 60_000L) {
+        Calendar.getInstance().apply { timeInMillis = nowMillis }
+    }
+    val todayIso = LocaleUtils.toIsoDate(
+        todayCal.get(Calendar.YEAR),
+        todayCal.get(Calendar.MONTH),
+        todayCal.get(Calendar.DAY_OF_MONTH)
+    )
+
+    var visibleYear by remember { mutableIntStateOf(todayCal.get(Calendar.YEAR)) }
+    var visibleMonth by remember { mutableIntStateOf(todayCal.get(Calendar.MONTH)) }
+    var selectedIso by remember { mutableStateOf(todayIso) }
+
+    val allRoutine = (routineState as? UiState.Success)?.data?.items.orEmpty()
+    val allExams = (examsState as? UiState.Success)?.data?.items.orEmpty()
+
+    val examsByDate = remember(allExams) { allExams.groupBy { it.dateIso } }
+    val routineByDay = remember(allRoutine) { allRoutine.groupBy { it.dayOfWeek.uppercase() } }
+
+    // Calendar grid cells (Sunday-first week matching Bangladesh academic week)
+    val firstDayCal = remember(visibleYear, visibleMonth) {
+        Calendar.getInstance().apply {
+            clear()
+            set(visibleYear, visibleMonth, 1)
+        }
+    }
+    val daysInMonth = firstDayCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val leadingBlanks = (firstDayCal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY + 7) % 7
+    val totalCells = ((leadingBlanks + daysInMonth + 6) / 7) * 7
+
+    val selectedCal = remember(selectedIso) {
+        LocaleUtils.parseIsoDate(selectedIso) ?: todayCal
+    }
+    val selectedDayOfWeek = ClassDay.fromCalendarDay(selectedCal.get(Calendar.DAY_OF_WEEK))
+    val selectedExams = examsByDate[selectedIso].orEmpty()
+    val selectedClasses = if (selectedDayOfWeek.isWeekend) {
+        emptyList()
+    } else {
+        routineByDay[selectedDayOfWeek.key].orEmpty().sortedBy { it.startPeriod }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("calendar_screen"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Month Calendar Card
+        item(key = "calendar_card") {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Month navigation header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (visibleMonth == 0) {
+                                    visibleMonth = 11
+                                    visibleYear -= 1
+                                } else {
+                                    visibleMonth -= 1
+                                }
+                            },
+                            modifier = Modifier.testTag("calendar_prev_month")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                contentDescription = "Previous month"
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${LocaleUtils.monthName(visibleMonth, strings.lang)} ${LocaleUtils.num(visibleYear, strings.lang)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = {
+                                    visibleYear = todayCal.get(Calendar.YEAR)
+                                    visibleMonth = todayCal.get(Calendar.MONTH)
+                                    selectedIso = todayIso
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text(strings.today, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (visibleMonth == 11) {
+                                    visibleMonth = 0
+                                    visibleYear += 1
+                                } else {
+                                    visibleMonth += 1
+                                }
+                            },
+                            modifier = Modifier.testTag("calendar_next_month")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = "Next month"
+                            )
+                        }
+                    }
+
+                    // Weekday header (Sun..Sat)
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        ClassDay.entries.forEach { day ->
+                            Text(
+                                text = LocaleUtils.dayName(day, strings.lang, short = true),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (day.isWeekend) {
+                                    MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Calendar weeks
+                    val rows = totalCells / 7
+                    for (r in 0 until rows) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            for (c in 0 until 7) {
+                                val cellIndex = r * 7 + c
+                                val dayNum = cellIndex - leadingBlanks + 1
+                                if (dayNum !in 1..daysInMonth) {
+                                    Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                } else {
+                                    val cellIso = LocaleUtils.toIsoDate(visibleYear, visibleMonth, dayNum)
+                                    val cellDay = ClassDay.entries[c]
+                                    val dayExams = examsByDate[cellIso].orEmpty()
+                                    val dayClasses = if (cellDay.isWeekend) {
+                                        emptyList()
+                                    } else {
+                                        routineByDay[cellDay.key].orEmpty().filter { !it.freePeriod }
+                                    }
+                                    val isSelected = cellIso == selectedIso
+                                    val isToday = cellIso == todayIso
+                                    val hasExam = dayExams.isNotEmpty()
+
+                                    val dotColors: List<Color> = if (hasExam) {
+                                        dayExams.take(3).map { parseHexColor(it.subjectColorHex) }
+                                    } else {
+                                        dayClasses.map { it.subjectColorHex }
+                                            .distinct()
+                                            .take(3)
+                                            .map { parseHexColor(it) }
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(0.95f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                when {
+                                                    isSelected -> MaterialTheme.colorScheme.primary
+                                                    hasExam -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                                    isToday -> MaterialTheme.colorScheme.surfaceVariant
+                                                    else -> Color.Transparent
+                                                }
+                                            )
+                                            .then(
+                                                if (isToday && !isSelected) {
+                                                    Modifier.border(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.primary,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                } else Modifier
+                                            )
+                                            .clickable { selectedIso = cellIso }
+                                            .testTag("calendar_cell_$cellIso"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = LocaleUtils.num(dayNum, strings.lang),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (isSelected || isToday || hasExam) FontWeight.Bold else FontWeight.Normal,
+                                                color = when {
+                                                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                    cellDay.isWeekend -> MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                                                    else -> MaterialTheme.colorScheme.onSurface
+                                                }
+                                            )
+                                            if (dotColors.isNotEmpty()) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    dotColors.forEach { dot ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(if (hasExam) 5.5.dp else 4.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                    if (isSelected) MaterialTheme.colorScheme.onPrimary else dot
+                                                                )
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Selected Date Heading
+        item(key = "selected_header") {
+            Text(
+                text = LocaleUtils.formatIsoDate(selectedIso, strings.lang, includeDay = true),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        // Exams on selected date
+        if (selectedExams.isNotEmpty()) {
+            item(key = "exams_sub") {
+                Text(
+                    text = strings.examsOnDay,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            items(selectedExams, key = { "cal_exam_${it.id}" }) { exam ->
+                val color = parseHexColor(exam.subjectColorHex)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = color.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(color),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.School,
+                                contentDescription = exam.subject,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = exam.subject,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)} • ${LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Regular classes on selected date
+        if (selectedDayOfWeek.isWeekend) {
+            item(key = "cal_weekend") {
+                EmptyStateCard(
+                    title = strings.weekendTitle,
+                    subtitle = strings.weekendDesc,
+                    icon = Icons.Outlined.Weekend
+                )
+            }
+        } else if (selectedClasses.isNotEmpty()) {
+            item(key = "classes_sub") {
+                Text(
+                    text = strings.classesOnDay,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            items(selectedClasses, key = { "cal_cls_${it.id}" }) { entry ->
+                RoutinePeriodCard(entry = entry, strings = strings)
+            }
+        }
+
+        item(key = "footer") {
+            CreditFooter(strings = strings)
+        }
+    }
+}

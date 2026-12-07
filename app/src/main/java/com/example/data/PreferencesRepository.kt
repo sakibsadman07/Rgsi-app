@@ -1,0 +1,95 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.rgsiPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "rgsi_user_preferences"
+)
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val LANGUAGE = stringPreferencesKey("language")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PERFORMANCE_MODE = stringPreferencesKey("performance_mode")
+        val SWATCH_INDEX = intPreferencesKey("swatch_index")
+        val CUSTOM_COLOR_HEX = stringPreferencesKey("custom_color_hex")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIFIED_CLASS_KEYS = stringSetPreferencesKey("notified_class_keys")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.rgsiPrefsDataStore.data.map { prefs ->
+        UserPreferences(
+            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
+            themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
+            performanceMode = PerformanceMode.fromKey(prefs[Keys.PERFORMANCE_MODE]),
+            swatchIndex = (prefs[Keys.SWATCH_INDEX] ?: 0).coerceIn(
+                0,
+                DefaultScheduleData.presetSwatches.lastIndex
+            ),
+            customColorHex = prefs[Keys.CUSTOM_COLOR_HEX]?.takeIf { it.isNotBlank() },
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false
+        )
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.rgsiPrefsDataStore.edit { it[Keys.LANGUAGE] = language.code }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.rgsiPrefsDataStore.edit { it[Keys.THEME_MODE] = mode.key }
+    }
+
+    suspend fun setPerformanceMode(mode: PerformanceMode) {
+        context.rgsiPrefsDataStore.edit { it[Keys.PERFORMANCE_MODE] = mode.key }
+    }
+
+    suspend fun setSwatchIndex(index: Int) {
+        context.rgsiPrefsDataStore.edit {
+            it[Keys.SWATCH_INDEX] = index.coerceIn(0, DefaultScheduleData.presetSwatches.lastIndex)
+            it.remove(Keys.CUSTOM_COLOR_HEX)
+        }
+    }
+
+    suspend fun setCustomColorHex(hex: String?) {
+        context.rgsiPrefsDataStore.edit {
+            if (hex.isNullOrBlank()) it.remove(Keys.CUSTOM_COLOR_HEX)
+            else it[Keys.CUSTOM_COLOR_HEX] = hex.uppercase()
+        }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.rgsiPrefsDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun hasNotified(key: String): Boolean {
+        val current = context.rgsiPrefsDataStore.data.first()[Keys.NOTIFIED_CLASS_KEYS] ?: emptySet()
+        return key in current
+    }
+
+    suspend fun markNotified(key: String) {
+        context.rgsiPrefsDataStore.edit { prefs ->
+            val current = (prefs[Keys.NOTIFIED_CLASS_KEYS] ?: emptySet()).toMutableSet()
+            // Keep only recent keys to prevent unbounded growth
+            if (current.size > 60) {
+                val trimmed = current.toList().takeLast(30).toMutableSet()
+                trimmed.add(key)
+                prefs[Keys.NOTIFIED_CLASS_KEYS] = trimmed
+            } else {
+                current.add(key)
+                prefs[Keys.NOTIFIED_CLASS_KEYS] = current
+            }
+        }
+    }
+}

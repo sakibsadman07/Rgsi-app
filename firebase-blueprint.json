@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted document indicating an authorized administrator UID for RGSI Class Routine.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Administrator email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role label assigned server-side."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["role", "createdAt"]
+    },
+    "RoutineEntry": {
+      "title": "RoutineEntry",
+      "description": "A single or combined class period in the RGSI 1st Semester 2026 weekly schedule.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Visibility scope matching list query filter."
+        },
+        "dayOfWeek": {
+          "type": "string",
+          "enum": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY"],
+          "description": "Class day of the week (Sunday through Thursday)."
+        },
+        "startPeriod": {
+          "type": "integer",
+          "description": "Starting period number (1-7)."
+        },
+        "endPeriod": {
+          "type": "integer",
+          "description": "Ending period number (1-7, >= startPeriod)."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "24-hour machine-readable start time (HH:mm)."
+        },
+        "endTime": {
+          "type": "string",
+          "description": "24-hour machine-readable end time (HH:mm)."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject name or Free Period."
+        },
+        "subjectColorHex": {
+          "type": "string",
+          "description": "Hex color string (#RRGGBB) for the subject."
+        },
+        "teacher": {
+          "type": "string",
+          "description": "Full teacher name."
+        },
+        "teacherCode": {
+          "type": "string",
+          "description": "Teacher short code (e.g., ANA, SR, ANS, SH, MR, GA)."
+        },
+        "room": {
+          "type": "string",
+          "description": "Classroom or lab number."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note such as Multi.P.B or L+P/1."
+        },
+        "freePeriod": {
+          "type": "boolean",
+          "description": "True when this slot represents a Free Period."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who created or last updated this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "scope",
+        "dayOfWeek",
+        "startPeriod",
+        "endPeriod",
+        "startTime",
+        "endTime",
+        "subject",
+        "subjectColorHex",
+        "teacher",
+        "teacherCode",
+        "room",
+        "freePeriod",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamEntry": {
+      "title": "ExamEntry",
+      "description": "An exam schedule entry for RGSI 1st Semester 2026.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Visibility scope matching list query filter."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Exam subject title."
+        },
+        "subjectCode": {
+          "type": "string",
+          "description": "BTEB subject code (e.g., 25911)."
+        },
+        "subjectColorHex": {
+          "type": "string",
+          "description": "Hex color string (#RRGGBB) for the subject."
+        },
+        "dateIso": {
+          "type": "string",
+          "description": "ISO-8601 date (YYYY-MM-DD)."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "24-hour start time (HH:mm)."
+        },
+        "endTime": {
+          "type": "string",
+          "description": "24-hour end time (HH:mm)."
+        },
+        "room": {
+          "type": "string",
+          "description": "Optional exam room or hall."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who created or last updated this exam."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "scope",
+        "subject",
+        "subjectCode",
+        "subjectColorHex",
+        "dateIso",
+        "startTime",
+        "endTime",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NoticeEntry": {
+      "title": "NoticeEntry",
+      "description": "An institute notice/announcement with optional pin and safe allowlisted image URL.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Visibility scope matching list query filter."
+        },
+        "title": {
+          "type": "string",
+          "description": "Notice headline."
+        },
+        "body": {
+          "type": "string",
+          "description": "Notice full details."
+        },
+        "publishedDateIso": {
+          "type": "string",
+          "description": "ISO-8601 publication date (YYYY-MM-DD)."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the notice is pinned to the top."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional HTTPS image URL from an allowlisted host."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the publishing admin."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who created or last updated this notice."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "scope",
+        "title",
+        "body",
+        "publishedDateIso",
+        "pinned",
+        "authorName",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Server-managed administrator role records."
+    },
+    "/routine_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/RoutineEntry" },
+      "description": "Shared weekly class routine entries (read-only for students, write for verified admins)."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/ExamEntry" },
+      "description": "Shared exam schedule entries (read-only for students, write for verified admins)."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeEntry" },
+      "description": "Shared institute notices and announcements (read-only for students, write for verified admins)."
+    }
+  }
+}

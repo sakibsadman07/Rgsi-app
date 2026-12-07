@@ -1,0 +1,466 @@
+package com.example.data
+
+object DefaultScheduleData {
+
+    const val INSTITUTE_NAME_EN = "Rajshahi Government Survey Institute"
+    const val INSTITUTE_NAME_BN = "রাজশাহী সরকারি সার্ভে ইনস্টিটিউট"
+    const val SEMESTER_EN = "1st Semester, 2026"
+    const val SEMESTER_BN = "১ম সেমিস্টার, ২০২৬"
+    const val CLASS_START_ISO = "2026-10-11"
+    const val CREDIT_URL = "https://sakibsadman.xyz/"
+    const val BOOTSTRAP_ADMIN_EMAIL = "sakib.sadman.jim@gmail.com"
+
+    val teachers: List<TeacherMeta> = listOf(
+        TeacherMeta("Md. Anamul Haque", "ANA"),
+        TeacherMeta("Md. Shahinur Rahman", "SR"),
+        TeacherMeta("Abdur Nur Sardar", "ANS"),
+        TeacherMeta("Md. Saruar Hossain", "SH"),
+        TeacherMeta("Md. Musfikur Rahman", "MR"),
+        TeacherMeta("Golam Azam", "GA")
+    )
+
+    val subjects: List<SubjectMeta> = listOf(
+        SubjectMeta("Engineering Drawing", "#7C3AED", "21011"),
+        SubjectMeta("Bangla-1", "#DC2626", "25711"),
+        SubjectMeta("English-1", "#2563EB", "25712"),
+        SubjectMeta("Social Science", "#D97706", "25811"),
+        SubjectMeta("Mathematics-1", "#0D9488", "25911"),
+        SubjectMeta("Physics-1", "#DB2777", "25912"),
+        SubjectMeta("Civil Engineering Materials", "#4D7C0F", "26411"),
+        SubjectMeta("Basic Electricity", "#EA580C", "26711")
+    )
+
+    val subjectColorMap: Map<String, String> =
+        subjects.associate { it.name.lowercase() to it.colorHex } +
+            ("free period" to "#64748B")
+
+    fun colorHexForSubject(subject: String): String {
+        return subjectColorMap[subject.trim().lowercase()] ?: "#0D9488"
+    }
+
+    val presetSwatches: List<GradientSwatch> = listOf(
+        GradientSwatch(0, "Survey Teal", "সার্ভে টিল", "#0F766E", "#0284C7"),
+        GradientSwatch(1, "Padma Blue", "পদ্মা নীল", "#1D4ED8", "#0EA5E9"),
+        GradientSwatch(2, "Silk Emerald", "সিল্ক সবুজ", "#047857", "#14B8A6"),
+        GradientSwatch(3, "Terracotta", "টেরাকোটা", "#C2410C", "#D97706"),
+        GradientSwatch(4, "Indigo Blueprint", "ইন্ডিগো ব্লুপ্রিন্ট", "#4338CA", "#6366F1"),
+        GradientSwatch(5, "Royal Violet", "রয়েল ভায়োলেট", "#6D28D9", "#A855F7"),
+        GradientSwatch(6, "Crimson Brick", "লাল ইট", "#BE123C", "#F43F5E"),
+        GradientSwatch(7, "Slate Graphite", "স্লেট গ্রাফাইট", "#334155", "#0F766E")
+    )
+
+    val periodSlotTimes: List<Pair<String, String>> = listOf(
+        "08:00" to "08:45", // Period 1
+        "08:45" to "09:30", // Period 2
+        "09:30" to "10:15", // Period 3
+        "10:15" to "11:00", // Period 4
+        "11:00" to "11:45", // Period 5
+        "11:45" to "12:30", // Period 6
+        "12:30" to "13:15"  // Period 7
+    )
+
+    val routineEntries: List<RoutineEntry> = listOf(
+        // SUNDAY
+        RoutineEntry(
+            id = "sun_p1",
+            dayOfWeek = "SUNDAY",
+            startPeriod = 1,
+            endPeriod = 1,
+            startTime = "08:00",
+            endTime = "08:45",
+            subject = "Physics-1",
+            subjectColorHex = "#DB2777",
+            teacher = "Md. Musfikur Rahman",
+            teacherCode = "MR",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "sun_p2",
+            dayOfWeek = "SUNDAY",
+            startPeriod = 2,
+            endPeriod = 2,
+            startTime = "08:45",
+            endTime = "09:30",
+            subject = "Basic Electricity",
+            subjectColorHex = "#EA580C",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "sun_p3",
+            dayOfWeek = "SUNDAY",
+            startPeriod = 3,
+            endPeriod = 3,
+            startTime = "09:30",
+            endTime = "10:15",
+            subject = "English-1",
+            subjectColorHex = "#2563EB",
+            teacher = "Abdur Nur Sardar",
+            teacherCode = "ANS",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "sun_p4",
+            dayOfWeek = "SUNDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Mathematics-1",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "sun_p5_7",
+            dayOfWeek = "SUNDAY",
+            startPeriod = 5,
+            endPeriod = 7,
+            startTime = "11:00",
+            endTime = "13:15",
+            subject = "Engineering Drawing",
+            subjectColorHex = "#7C3AED",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "3301 & 3302",
+            note = "Multi.P.B"
+        ),
+
+        // MONDAY
+        RoutineEntry(
+            id = "mon_p1_3",
+            dayOfWeek = "MONDAY",
+            startPeriod = 1,
+            endPeriod = 3,
+            startTime = "08:00",
+            endTime = "10:15",
+            subject = "Basic Electricity",
+            subjectColorHex = "#EA580C",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "2503 (Lab)"
+        ),
+        RoutineEntry(
+            id = "mon_p4",
+            dayOfWeek = "MONDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Mathematics-1",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "mon_p5_7",
+            dayOfWeek = "MONDAY",
+            startPeriod = 5,
+            endPeriod = 7,
+            startTime = "11:00",
+            endTime = "13:15",
+            subject = "Physics-1",
+            subjectColorHex = "#DB2777",
+            teacher = "Md. Musfikur Rahman",
+            teacherCode = "MR",
+            room = "2403",
+            note = "L+P/1"
+        ),
+
+        // TUESDAY
+        RoutineEntry(
+            id = "tue_p1_3",
+            dayOfWeek = "TUESDAY",
+            startPeriod = 1,
+            endPeriod = 3,
+            startTime = "08:00",
+            endTime = "10:15",
+            subject = "Civil Engineering Materials",
+            subjectColorHex = "#4D7C0F",
+            teacher = "Golam Azam",
+            teacherCode = "GA",
+            room = "2101 (Lab)"
+        ),
+        RoutineEntry(
+            id = "tue_p4",
+            dayOfWeek = "TUESDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Basic Electricity",
+            subjectColorHex = "#EA580C",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "tue_p5",
+            dayOfWeek = "TUESDAY",
+            startPeriod = 5,
+            endPeriod = 5,
+            startTime = "11:00",
+            endTime = "11:45",
+            subject = "Physics-1",
+            subjectColorHex = "#DB2777",
+            teacher = "Md. Musfikur Rahman",
+            teacherCode = "MR",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "tue_p6",
+            dayOfWeek = "TUESDAY",
+            startPeriod = 6,
+            endPeriod = 6,
+            startTime = "11:45",
+            endTime = "12:30",
+            subject = "Social Science",
+            subjectColorHex = "#D97706",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "tue_p7",
+            dayOfWeek = "TUESDAY",
+            startPeriod = 7,
+            endPeriod = 7,
+            startTime = "12:30",
+            endTime = "13:15",
+            subject = "Bangla-1",
+            subjectColorHex = "#DC2626",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2203"
+        ),
+
+        // WEDNESDAY
+        RoutineEntry(
+            id = "wed_p1_2",
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 1,
+            endPeriod = 2,
+            startTime = "08:00",
+            endTime = "09:30",
+            subject = "Engineering Drawing",
+            subjectColorHex = "#7C3AED",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "3301 & 3302",
+            note = "Multi.P.B"
+        ),
+        RoutineEntry(
+            id = "wed_p3",
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 3,
+            endPeriod = 3,
+            startTime = "09:30",
+            endTime = "10:15",
+            subject = "Basic Electricity",
+            subjectColorHex = "#EA580C",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "wed_p4",
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Civil Engineering Materials",
+            subjectColorHex = "#4D7C0F",
+            teacher = "Golam Azam",
+            teacherCode = "GA",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "wed_p5",
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 5,
+            endPeriod = 5,
+            startTime = "11:00",
+            endTime = "11:45",
+            subject = "Mathematics-1",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "wed_p6",
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 6,
+            endPeriod = 6,
+            startTime = "11:45",
+            endTime = "12:30",
+            subject = "Bangla-1",
+            subjectColorHex = "#DC2626",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "wed_p7",
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 7,
+            endPeriod = 7,
+            startTime = "12:30",
+            endTime = "13:15",
+            subject = "Free Period",
+            subjectColorHex = "#64748B",
+            teacher = "",
+            teacherCode = "",
+            room = "—",
+            freePeriod = true
+        ),
+
+        // THURSDAY
+        RoutineEntry(
+            id = "thu_p1_3",
+            dayOfWeek = "THURSDAY",
+            startPeriod = 1,
+            endPeriod = 3,
+            startTime = "08:00",
+            endTime = "10:15",
+            subject = "Mathematics-1",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "thu_p4",
+            dayOfWeek = "THURSDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Social Science",
+            subjectColorHex = "#D97706",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "thu_p5",
+            dayOfWeek = "THURSDAY",
+            startPeriod = 5,
+            endPeriod = 5,
+            startTime = "11:00",
+            endTime = "11:45",
+            subject = "Physics-1",
+            subjectColorHex = "#DB2777",
+            teacher = "Md. Musfikur Rahman",
+            teacherCode = "MR",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "thu_p6",
+            dayOfWeek = "THURSDAY",
+            startPeriod = 6,
+            endPeriod = 6,
+            startTime = "11:45",
+            endTime = "12:30",
+            subject = "Civil Engineering Materials",
+            subjectColorHex = "#4D7C0F",
+            teacher = "Golam Azam",
+            teacherCode = "GA",
+            room = "2203"
+        ),
+        RoutineEntry(
+            id = "thu_p7",
+            dayOfWeek = "THURSDAY",
+            startPeriod = 7,
+            endPeriod = 7,
+            startTime = "12:30",
+            endTime = "13:15",
+            subject = "English-1",
+            subjectColorHex = "#2563EB",
+            teacher = "Abdur Nur Sardar",
+            teacherCode = "ANS",
+            room = "2203"
+        )
+    )
+
+    val examEntries: List<ExamEntry> = listOf(
+        ExamEntry(
+            id = "exam_25911",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            dateIso = "2026-12-13",
+            startTime = "09:00",
+            endTime = "10:00"
+        ),
+        ExamEntry(
+            id = "exam_25712",
+            subject = "English-1",
+            subjectCode = "25712",
+            subjectColorHex = "#2563EB",
+            dateIso = "2026-12-14",
+            startTime = "09:00",
+            endTime = "10:00"
+        ),
+        ExamEntry(
+            id = "exam_25811",
+            subject = "Social Science",
+            subjectCode = "25811",
+            subjectColorHex = "#D97706",
+            dateIso = "2026-12-15",
+            startTime = "09:00",
+            endTime = "10:00"
+        ),
+        ExamEntry(
+            id = "exam_25711",
+            subject = "Bangla-1",
+            subjectCode = "25711",
+            subjectColorHex = "#DC2626",
+            dateIso = "2026-12-17",
+            startTime = "09:00",
+            endTime = "10:00"
+        ),
+        ExamEntry(
+            id = "exam_25912",
+            subject = "Physics-1",
+            subjectCode = "25912",
+            subjectColorHex = "#DB2777",
+            dateIso = "2026-12-20",
+            startTime = "09:00",
+            endTime = "10:00"
+        ),
+        ExamEntry(
+            id = "exam_26711",
+            subject = "Basic Electricity",
+            subjectCode = "26711",
+            subjectColorHex = "#EA580C",
+            dateIso = "2026-12-21",
+            startTime = "09:00",
+            endTime = "10:00"
+        ),
+        ExamEntry(
+            id = "exam_26411",
+            subject = "Civil Engineering Materials",
+            subjectCode = "26411",
+            subjectColorHex = "#4D7C0F",
+            dateIso = "2026-12-22",
+            startTime = "09:00",
+            endTime = "10:00"
+        )
+    )
+
+    val initialNotices: List<NoticeEntry> = listOf(
+        NoticeEntry(
+            id = "notice_semester_start",
+            title = "1st Semester 2026 Routine & Exam Schedule Published",
+            body = "Classes for 1st Semester 2026 at Rajshahi Government Survey Institute run Sunday–Thursday from 8:00 AM to 1:15 PM (7 periods × 45 min), starting 11 October 2026. The 7-exam schedule runs 13–22 December 2026 (9:00 AM–10:00 AM). Authorized admins can post updates directly from the Admin panel.",
+            publishedDateIso = "2026-10-11",
+            pinned = true,
+            authorName = "RGSI Academic Office"
+        )
+    )
+}

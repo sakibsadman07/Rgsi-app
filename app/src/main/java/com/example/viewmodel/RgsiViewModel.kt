@@ -1,0 +1,339 @@
+package com.example.viewmodel
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AppLanguage
+import com.example.data.ExamEntry
+import com.example.data.NoticeEntry
+import com.example.data.PerformanceMode
+import com.example.data.PreferencesRepository
+import com.example.data.RgsiRepository
+import com.example.data.RoutineEntry
+import com.example.data.SyncSnapshot
+import com.example.data.ThemeMode
+import com.example.data.UiState
+import com.example.data.UserPreferences
+import com.example.notifications.ClassReminderScheduler
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class StatusBannerMessage(
+    val text: String,
+    val isError: Boolean = false
+)
+
+class RgsiViewModel(
+    private val appContext: Context,
+    private val repository: RgsiRepository,
+    private val prefsRepo: PreferencesRepository
+) : ViewModel() {
+
+    val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UserPreferences()
+        )
+
+    private val _isAdmin = MutableStateFlow(false)
+    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
+
+    private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
+    val nowMillis: StateFlow<Long> = _nowMillis.asStateFlow()
+
+    private val _isMutating = MutableStateFlow(false)
+    val isMutating: StateFlow<Boolean> = _isMutating.asStateFlow()
+
+    private val _feedback = MutableStateFlow<StatusBannerMessage?>(null)
+    val feedback: StateFlow<StatusBannerMessage?> = _feedback.asStateFlow()
+
+    val routineState: StateFlow<UiState<SyncSnapshot<RoutineEntry>>> = repository.observeRoutine()
+        .map<SyncSnapshot<RoutineEntry>, UiState<SyncSnapshot<RoutineEntry>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            emit(UiState.Error(root.localizedMessage ?: "Failed to load class routine."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    val examsState: StateFlow<UiState<SyncSnapshot<ExamEntry>>> = repository.observeExams()
+        .map<SyncSnapshot<ExamEntry>, UiState<SyncSnapshot<ExamEntry>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            emit(UiState.Error(root.localizedMessage ?: "Failed to load exams."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    val noticesState: StateFlow<UiState<SyncSnapshot<NoticeEntry>>> = repository.observeNotices()
+        .map<SyncSnapshot<NoticeEntry>, UiState<SyncSnapshot<NoticeEntry>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            emit(UiState.Error(root.localizedMessage ?: "Failed to load notices."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    init {
+        refreshAdminStatus()
+        startClockTicker()
+    }
+
+    fun refreshAdminStatus() {
+        viewModelScope.launch {
+            _isAdmin.value = repository.checkIsAdmin()
+        }
+    }
+
+    private fun startClockTicker() {
+        viewModelScope.launch {
+            while (isActive) {
+                _nowMillis.value = System.currentTimeMillis()
+                val intervalMs = if (preferences.value.performanceMode == PerformanceMode.LITE) {
+                    60_000L
+                } else {
+                    1_000L
+                }
+                delay(intervalMs)
+            }
+        }
+    }
+
+    fun clearFeedback() {
+        _feedback.value = null
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch { prefsRepo.setLanguage(language) }
+    }
+
+    fun toggleLanguage() {
+        val next = if (preferences.value.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+        setLanguage(next)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+    }
+
+    fun setPerformanceMode(mode: PerformanceMode) {
+        viewModelScope.launch { prefsRepo.setPerformanceMode(mode) }
+    }
+
+    fun setSwatchIndex(index: Int) {
+        viewModelScope.launch { prefsRepo.setSwatchIndex(index) }
+    }
+
+    fun setCustomColorHex(hex: String?) {
+        viewModelScope.launch { prefsRepo.setCustomColorHex(hex) }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setNotificationsEnabled(enabled)
+            if (enabled) {
+                val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
+                ClassReminderScheduler.scheduleTodayReminders(
+                    context = appContext,
+                    routine = routine,
+                    language = preferences.value.language,
+                    prefsRepo = prefsRepo
+                )
+            }
+        }
+    }
+
+    fun syncRemindersIfEnabled(routine: List<RoutineEntry>) {
+        if (!preferences.value.notificationsEnabled) return
+        viewModelScope.launch {
+            ClassReminderScheduler.scheduleTodayReminders(
+                context = appContext,
+                routine = routine,
+                language = preferences.value.language,
+                prefsRepo = prefsRepo
+            )
+        }
+    }
+
+    // --- Admin Actions (guarded both in UI & server-side firestore.rules) ---
+    fun saveRoutine(entry: RoutineEntry, isExistingCloudDoc: Boolean, onDone: () -> Unit = {}) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveRoutineEntry(entry, isExistingCloudDoc)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "রুটিন সংরক্ষিত হয়েছে।" else "Routine entry saved."
+                )
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save routine entry.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun deleteRoutine(entryId: String) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.deleteRoutineEntry(entryId)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "রুটিন মুছে ফেলা হয়েছে।" else "Routine entry deleted."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Delete failed.", isError = true)
+            }
+        }
+    }
+
+    fun saveExam(entry: ExamEntry, isExistingCloudDoc: Boolean, onDone: () -> Unit = {}) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveExamEntry(entry, isExistingCloudDoc)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "পরীক্ষার তথ্য সংরক্ষিত হয়েছে।" else "Exam saved."
+                )
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Failed to save exam.", isError = true)
+            }
+        }
+    }
+
+    fun deleteExam(examId: String) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.deleteExamEntry(examId)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "পরীক্ষা মুছে ফেলা হয়েছে।" else "Exam deleted."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Delete failed.", isError = true)
+            }
+        }
+    }
+
+    fun saveNotice(entry: NoticeEntry, isExistingCloudDoc: Boolean, onDone: () -> Unit = {}) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveNoticeEntry(entry, isExistingCloudDoc)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "নোটিশ প্রকাশিত হয়েছে।" else "Notice saved."
+                )
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Failed to save notice.", isError = true)
+            }
+        }
+    }
+
+    fun toggleNoticePin(noticeId: String, pinned: Boolean) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.toggleNoticePin(noticeId, pinned)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "পিন অবস্থা আপডেট হয়েছে।" else "Pin status updated."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Update failed.", isError = true)
+            }
+        }
+    }
+
+    fun deleteNotice(noticeId: String) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.deleteNoticeEntry(noticeId)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN) "নোটিশ মুছে ফেলা হয়েছে।" else "Notice deleted."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Delete failed.", isError = true)
+            }
+        }
+    }
+
+    fun seedDefault2026Data() {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.seedDefaultData()
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "২০২৬-এর ডিফল্ট রুটিন, পরীক্ষা ও নোটিশ ক্লাউডে সিঙ্ক হয়েছে।"
+                    else
+                        "Official 2026 routine, exams, and welcome notice synced to cloud."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to seed default data.",
+                    isError = true
+                )
+            }
+        }
+    }
+}

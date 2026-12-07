@@ -1,0 +1,459 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.ViewWeek
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ViewWeek
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.performSignOut
+import com.example.data.AppLanguage
+import com.example.data.AppTab
+import com.example.data.PreferencesRepository
+import com.example.data.RgsiRepository
+import com.example.data.UiState
+import com.example.data.UserPreferences
+import com.example.ui.components.SettingsSheet
+import com.example.ui.screens.AdminScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.ExamsScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.NoticesScreen
+import com.example.ui.screens.RoutineScreen
+import com.example.ui.theme.RgsiAppTheme
+import com.example.util.AppStrings
+import com.example.viewmodel.RgsiViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AppRoot()
+        }
+    }
+}
+
+@Composable
+private fun AppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefsRepo = remember(context) { PreferencesRepository(context.applicationContext) }
+    val preferences by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = UserPreferences())
+
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    RgsiAppTheme(preferences = preferences) {
+        val user = currentUser
+        if (user == null) {
+            AuthScreen(
+                language = preferences.language,
+                onToggleLanguage = {
+                    scope.launch {
+                        val next = if (preferences.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+                        prefsRepo.setLanguage(next)
+                    }
+                },
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            )
+        } else {
+            val uid = user.uid
+            key(uid) {
+                AuthenticatedAppShell(
+                    uid = uid,
+                    userEmail = user.email,
+                    prefsRepo = prefsRepo,
+                    onSignedOut = { currentUser = null }
+                )
+            }
+        }
+    }
+}
+
+private data class NavDestination(
+    val tab: AppTab,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthenticatedAppShell(
+    uid: String,
+    userEmail: String?,
+    prefsRepo: PreferencesRepository,
+    onSignedOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val vm: RgsiViewModel = viewModel(
+        key = uid,
+        factory = viewModelFactory {
+            initializer {
+                RgsiViewModel(
+                    appContext = context.applicationContext,
+                    repository = RgsiRepository(context.applicationContext),
+                    prefsRepo = prefsRepo
+                )
+            }
+        }
+    )
+
+    val preferences by vm.preferences.collectAsStateWithLifecycle()
+    val isAdmin by vm.isAdmin.collectAsStateWithLifecycle()
+    val nowMillis by vm.nowMillis.collectAsStateWithLifecycle()
+    val routineState by vm.routineState.collectAsStateWithLifecycle()
+    val examsState by vm.examsState.collectAsStateWithLifecycle()
+    val noticesState by vm.noticesState.collectAsStateWithLifecycle()
+    val isMutating by vm.isMutating.collectAsStateWithLifecycle()
+    val feedback by vm.feedback.collectAsStateWithLifecycle()
+
+    val strings = remember(preferences.language) { AppStrings(preferences.language) }
+    var currentTab by remember { mutableStateOf(AppTab.HOME) }
+    var showSettings by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Redirect out of Admin tab if admin status revokes
+    LaunchedEffect(isAdmin, currentTab) {
+        if (!isAdmin && currentTab == AppTab.ADMIN) {
+            currentTab = AppTab.HOME
+        }
+    }
+
+    // Schedule today's one-shot class-end notifications when enabled & routine loads
+    LaunchedEffect(preferences.notificationsEnabled, routineState) {
+        val loaded = (routineState as? UiState.Success)?.data?.items ?: return@LaunchedEffect
+        vm.syncRemindersIfEnabled(loaded)
+    }
+
+    LaunchedEffect(feedback) {
+        val msg = feedback ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg.text)
+        vm.clearFeedback()
+    }
+
+    val navItems = remember(strings) {
+        listOf(
+            NavDestination(AppTab.HOME, strings.tabHome, Icons.Filled.Home, Icons.Outlined.Home),
+            NavDestination(AppTab.ROUTINE, strings.tabRoutine, Icons.Filled.ViewWeek, Icons.Outlined.ViewWeek),
+            NavDestination(AppTab.CALENDAR, strings.tabCalendar, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+            NavDestination(AppTab.EXAMS, strings.tabExams, Icons.Filled.School, Icons.Outlined.School),
+            NavDestination(AppTab.NOTICES, strings.tabNotices, Icons.Filled.Campaign, Icons.Outlined.Campaign)
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 680.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    navigationIcon = {
+                        if (currentTab == AppTab.ADMIN) {
+                            IconButton(
+                                onClick = { currentTab = AppTab.HOME },
+                                modifier = Modifier.testTag("admin_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back"
+                                )
+                            }
+                        }
+                    },
+                    title = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (currentTab == AppTab.ADMIN) strings.adminTitle else strings.appTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = strings.semesterLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = { vm.toggleLanguage() },
+                            modifier = Modifier.testTag("topbar_language_toggle")
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showSettings = true },
+                            modifier = Modifier.testTag("topbar_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = strings.settingsTitle,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                if (!useRail && currentTab != AppTab.ADMIN) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        windowInsets = WindowInsets.navigationBars
+                    ) {
+                        navItems.forEach { dest ->
+                            val selected = currentTab == dest.tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = dest.tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = dest.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("nav_tab_${dest.tab.route}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail && currentTab != AppTab.ADMIN) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        navItems.forEach { dest ->
+                            val selected = currentTab == dest.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = dest.tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label) }
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 720.dp)
+                    ) {
+                        when (currentTab) {
+                            AppTab.HOME -> HomeScreen(
+                                routineState = routineState,
+                                examsState = examsState,
+                                nowMillis = nowMillis,
+                                strings = strings,
+                                onOpenExams = { currentTab = AppTab.EXAMS },
+                                onOpenRoutine = { currentTab = AppTab.ROUTINE }
+                            )
+
+                            AppTab.ROUTINE -> RoutineScreen(
+                                routineState = routineState,
+                                nowMillis = nowMillis,
+                                strings = strings
+                            )
+
+                            AppTab.CALENDAR -> CalendarScreen(
+                                routineState = routineState,
+                                examsState = examsState,
+                                nowMillis = nowMillis,
+                                strings = strings
+                            )
+
+                            AppTab.EXAMS -> ExamsScreen(
+                                examsState = examsState,
+                                nowMillis = nowMillis,
+                                performanceMode = preferences.performanceMode,
+                                strings = strings
+                            )
+
+                            AppTab.NOTICES -> NoticesScreen(
+                                noticesState = noticesState,
+                                strings = strings
+                            )
+
+                            AppTab.ADMIN -> if (isAdmin) {
+                                AdminScreen(
+                                    routineState = routineState,
+                                    examsState = examsState,
+                                    noticesState = noticesState,
+                                    isMutating = isMutating,
+                                    strings = strings,
+                                    onBack = { currentTab = AppTab.HOME },
+                                    onSeedDefaults = { vm.seedDefault2026Data() },
+                                    onSaveRoutine = { e, isCloud, done -> vm.saveRoutine(e, isCloud, done) },
+                                    onDeleteRoutine = { id -> vm.deleteRoutine(id) },
+                                    onSaveExam = { e, isCloud, done -> vm.saveExam(e, isCloud, done) },
+                                    onDeleteExam = { id -> vm.deleteExam(id) },
+                                    onSaveNotice = { e, isCloud, done -> vm.saveNotice(e, isCloud, done) },
+                                    onToggleNoticePin = { id, pin -> vm.toggleNoticePin(id, pin) },
+                                    onDeleteNotice = { id -> vm.deleteNotice(id) }
+                                )
+                            } else {
+                                HomeScreen(
+                                    routineState = routineState,
+                                    examsState = examsState,
+                                    nowMillis = nowMillis,
+                                    strings = strings,
+                                    onOpenExams = { currentTab = AppTab.EXAMS },
+                                    onOpenRoutine = { currentTab = AppTab.ROUTINE }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSettings) {
+        SettingsSheet(
+            preferences = preferences,
+            strings = strings,
+            userEmail = userEmail,
+            isAdmin = isAdmin,
+            onDismiss = { showSettings = false },
+            onSetLanguage = { vm.setLanguage(it) },
+            onSetThemeMode = { vm.setThemeMode(it) },
+            onSetPerformanceMode = { vm.setPerformanceMode(it) },
+            onSelectSwatch = { vm.setSwatchIndex(it) },
+            onApplyCustomColor = { vm.setCustomColorHex(it) },
+            onSetNotifications = { vm.setNotificationsEnabled(it) },
+            onOpenAdmin = { if (isAdmin) currentTab = AppTab.ADMIN },
+            onSignOut = {
+                performSignOut(
+                    credentialManager = credentialManager,
+                    scope = scope,
+                    onSignOutComplete = onSignedOut
+                )
+            }
+        )
+    }
+}
