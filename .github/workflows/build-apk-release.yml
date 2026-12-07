@@ -55,8 +55,12 @@ jobs:
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
 
       - name: Prepare Firebase config (CI only)
+        env:
+          GOOGLE_SERVICES_JSON_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
+          if [ -n "$GOOGLE_SERVICES_JSON_RAW" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_RAW" > app/google-services.json
+          elif [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
             echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > app/google-services.json
           elif [ ! -f app/google-services.json ]; then
             echo "::warning::app/google-services.json not found in repo. Writing CI placeholder so APK compiles. Add GOOGLE_SERVICES_JSON_BASE64 secret for live Google Sign-In/Firestore."
