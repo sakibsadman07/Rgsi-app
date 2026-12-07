@@ -109,9 +109,18 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Rename APK for Release
+      - name: Rename APK and write update metadata
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk RGSI-INSIDER.apk
+          cat > version.json <<EOF
+          {
+            "buildNumber": ${{ github.run_number }},
+            "versionName": "1.0.${{ github.run_number }}",
+            "downloadUrl": "https://github.com/${{ github.repository }}/releases/latest/download/RGSI-INSIDER.apk",
+            "releasePageUrl": "https://github.com/${{ github.repository }}/releases/latest",
+            "notes": "Latest RGSI INSIDER build (#${{ github.run_number }})"
+          }
+          EOF
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
@@ -134,7 +143,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: "RGSI INSIDER (${{ steps.tag.outputs.name }})"
-          body: "Automated APK build for RGSI INSIDER — Rajshahi Government Survey Institute (1st Semester 2026)."
-          files: RGSI-INSIDER.apk
+          name: "RGSI INSIDER (${{ steps.tag.outputs.name }} • #${{ github.run_number }})"
+          body: "Automated APK build #${{ github.run_number }} for RGSI INSIDER — Rajshahi Government Survey Institute (1st Semester 2026)."
+          files: |
+            RGSI-INSIDER.apk
+            version.json
           make_latest: true

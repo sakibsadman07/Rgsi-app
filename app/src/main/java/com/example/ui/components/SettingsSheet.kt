@@ -64,7 +64,9 @@ import com.example.data.PerformanceMode
 import com.example.data.ThemeMode
 import com.example.data.UserPreferences
 import com.example.util.AppStrings
+import com.example.util.AppUpdateChecker
 import com.example.util.LocaleUtils
+import com.example.util.UpdateCheckState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -82,7 +84,9 @@ fun SettingsSheet(
     onSetNotifications: (Boolean) -> Unit,
     onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
-    onSignInSuccess: (() -> Unit)? = null
+    onSignInSuccess: (() -> Unit)? = null,
+    updateState: UpdateCheckState = UpdateCheckState.Idle,
+    onCheckForUpdate: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -429,6 +433,105 @@ fun SettingsSheet(
                             Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(strings.signOut)
+                        }
+                    }
+                }
+            }
+
+            // App Version & Manual Update Check
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = strings.updateSectionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = strings.currentVersionText(AppUpdateChecker.currentVersionName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    when (updateState) {
+                        is UpdateCheckState.Checking -> {
+                            Text(
+                                text = strings.updateChecking,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        is UpdateCheckState.UpToDate -> {
+                            Text(
+                                text = strings.updateUpToDate,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        is UpdateCheckState.Available -> {
+                            Text(
+                                text = strings.updateBannerSubtitle(
+                                    newVer = updateState.info.versionName,
+                                    currentVer = AppUpdateChecker.currentVersionName
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        is UpdateCheckState.Failed -> {
+                            Text(
+                                text = strings.updateCheckFailed,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        UpdateCheckState.Idle -> Unit
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onCheckForUpdate,
+                            enabled = updateState !is UpdateCheckState.Checking,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_check_update_button")
+                        ) {
+                            Text(
+                                text = if (updateState is UpdateCheckState.Checking) {
+                                    strings.updateChecking
+                                } else {
+                                    strings.updateCheckBtn
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        if (updateState is UpdateCheckState.Available) {
+                            Button(
+                                onClick = {
+                                    AppUpdateChecker.openReleaseInBrowser(context, updateState.info.downloadUrl)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_download_update_button")
+                            ) {
+                                Text(
+                                    text = strings.updateDownloadBtn,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                 }

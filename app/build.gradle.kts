@@ -13,11 +13,15 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
     applicationId = "com.aistudio.rgsiroutine.k7m2px"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = ciBuildNumber
+    versionName = "1.0.$ciBuildNumber"
+
+    buildConfigField("int", "BUILD_NUMBER", "$ciBuildNumber")
+    buildConfigField("String", "GITHUB_REPO", "\"sakibsadman07/Rgsi-app\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

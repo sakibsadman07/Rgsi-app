@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Info
@@ -41,11 +42,13 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -87,6 +90,8 @@ import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
 import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
+import com.example.util.AppUpdateChecker
+import com.example.util.AppUpdateInfo
 import com.example.util.LocaleUtils
 import java.util.Calendar
 
@@ -100,7 +105,9 @@ fun HomeScreen(
     reminderResult: ReminderScheduleResult?,
     onSetNotifications: (Boolean) -> Unit,
     onOpenExams: () -> Unit,
-    onOpenRoutine: () -> Unit
+    onOpenRoutine: () -> Unit,
+    availableUpdate: AppUpdateInfo? = null,
+    onDismissUpdate: () -> Unit = {}
 ) {
     val accent = LocalAccentGradient.current
     val currentMinuteBucket = nowMillis / 60_000L
@@ -219,6 +226,116 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.78f)
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // New App Update Banner (when a newer GitHub Release APK is published)
+        if (availableUpdate != null) {
+            item(key = "app_update_banner") {
+                val context = LocalContext.current
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_update_banner"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SystemUpdate,
+                                    contentDescription = strings.updateBannerTitle,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.updateBannerTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = strings.updateBannerSubtitle(
+                                        newVer = availableUpdate.versionName,
+                                        currentVer = AppUpdateChecker.currentVersionName
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+                                )
+                            }
+                            IconButton(
+                                onClick = onDismissUpdate,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("home_update_dismiss_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = strings.updateDismissDesc,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    AppUpdateChecker.openReleaseInBrowser(context, availableUpdate.releasePageUrl)
+                                }
+                            ) {
+                                Text(
+                                    text = strings.updateOpenPageBtn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Button(
+                                onClick = {
+                                    AppUpdateChecker.openReleaseInBrowser(context, availableUpdate.downloadUrl)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("home_update_download_button")
+                            ) {
+                                Text(
+                                    text = strings.updateDownloadBtn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }

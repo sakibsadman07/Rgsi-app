@@ -504,6 +504,30 @@ class AppStrings(val lang: AppLanguage) {
     val openAdminPanel = if (bn) "অ্যাডমিন প্যানেল খুলুন" else "Open Admin Panel"
     val createdBy = "Created by Sakib Sadman"
 
+    // App Updates (GitHub Releases)
+    val updateBannerTitle = if (bn) "নতুন আপডেট এসেছে" else "New update available"
+    val updateDownloadBtn = if (bn) "আপডেট ডাউনলোড" else "Download"
+    val updateDismissDesc = if (bn) "বন্ধ করুন" else "Dismiss"
+    val updateSectionLabel = if (bn) "অ্যাপ ভার্সন ও আপডেট" else "App version & updates"
+    val updateCheckBtn = if (bn) "আপডেট চেক করুন" else "Check for updates"
+    val updateChecking = if (bn) "চেক করা হচ্ছে..." else "Checking..."
+    val updateUpToDate = if (bn) "আপনার অ্যাপটি সর্বশেষ ভার্সনে আছে।" else "You’re on the latest version."
+    val updateCheckFailed = if (bn)
+        "আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ বা রিলিজ পেজ যাচাই করুন।"
+    else
+        "Could not check for updates. Verify your connection or check later."
+    val updateOpenPageBtn = if (bn) "রিলিজ পেজ" else "Releases"
+    fun updateBannerSubtitle(newVer: String, currentVer: String): String = if (bn) {
+        "নতুন ভার্সন v${LocaleUtils.localizeDigits(newVer, lang)} পাওয়া যাচ্ছে (বর্তমান: v${LocaleUtils.localizeDigits(currentVer, lang)})। নতুন APK ডাউনলোড করে ইনস্টল করুন।"
+    } else {
+        "Version v$newVer is ready (installed: v$currentVer). Download and install the latest APK."
+    }
+    fun currentVersionText(ver: String): String = if (bn) {
+        "বর্তমান ভার্সন: v${LocaleUtils.localizeDigits(ver, lang)}"
+    } else {
+        "Installed version: v$ver"
+    }
+
     // Admin
     val adminTitle = if (bn) "অ্যাডমিন প্যানেল" else "Admin Panel"
     val adminSubtitle = if (bn) "রুটিন, পরীক্ষা ও নোটিশ পরিচালনা করুন" else "Manage routine, exams, and notices"

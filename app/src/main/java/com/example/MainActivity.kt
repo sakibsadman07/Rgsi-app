@@ -91,6 +91,9 @@ import com.example.ui.screens.NoticesScreen
 import com.example.ui.screens.RoutineScreen
 import com.example.ui.theme.RgsiAppTheme
 import com.example.util.AppStrings
+import com.example.util.AppUpdateChecker
+import com.example.util.AppUpdateInfo
+import com.example.util.UpdateCheckState
 import com.example.viewmodel.RgsiViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -115,6 +118,32 @@ private fun AppRoot() {
     val preferences by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = UserPreferences())
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
+    var dismissedUpdateBuild by remember { mutableStateOf<Int?>(null) }
+
+    // Silent one-time check against GitHub Releases latest version.json on app launch
+    LaunchedEffect(Unit) {
+        val result = AppUpdateChecker.checkForUpdate()
+        if (result is UpdateCheckState.Available) {
+            updateState = result
+        }
+    }
+
+    val checkForUpdateNow: () -> Unit = {
+        scope.launch {
+            updateState = UpdateCheckState.Checking
+            val result = AppUpdateChecker.checkForUpdate()
+            updateState = result
+            if (result is UpdateCheckState.Available) {
+                dismissedUpdateBuild = null
+            }
+        }
+    }
+
+    val visibleBannerUpdate: AppUpdateInfo? = (updateState as? UpdateCheckState.Available)?.info?.takeIf {
+        it.buildNumber != dismissedUpdateBuild
+    }
+
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
@@ -129,6 +158,10 @@ private fun AppRoot() {
             GuestAppShell(
                 preferences = preferences,
                 prefsRepo = prefsRepo,
+                availableUpdate = visibleBannerUpdate,
+                updateState = updateState,
+                onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
+                onCheckForUpdate = checkForUpdateNow,
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser }
             )
         } else {
@@ -138,6 +171,10 @@ private fun AppRoot() {
                     uid = uid,
                     userEmail = user.email,
                     prefsRepo = prefsRepo,
+                    availableUpdate = visibleBannerUpdate,
+                    updateState = updateState,
+                    onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
+                    onCheckForUpdate = checkForUpdateNow,
                     onSignedOut = { currentUser = null }
                 )
             }
@@ -154,6 +191,10 @@ private fun AppRoot() {
 private fun GuestAppShell(
     preferences: UserPreferences,
     prefsRepo: PreferencesRepository,
+    availableUpdate: AppUpdateInfo?,
+    updateState: UpdateCheckState,
+    onDismissUpdate: () -> Unit,
+    onCheckForUpdate: () -> Unit,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -405,7 +446,9 @@ private fun GuestAppShell(
                                     scope.launch { prefsRepo.setNotificationsEnabled(enabled) }
                                 },
                                 onOpenExams = { currentTab = AppTab.EXAMS },
-                                onOpenRoutine = { currentTab = AppTab.ROUTINE }
+                                onOpenRoutine = { currentTab = AppTab.ROUTINE },
+                                availableUpdate = availableUpdate,
+                                onDismissUpdate = onDismissUpdate
                             )
                             AppTab.ROUTINE -> RoutineScreen(
                                 routineState = routineState,
@@ -453,7 +496,9 @@ private fun GuestAppShell(
             onSignInSuccess = {
                 showSettings = false
                 onAuthSuccess()
-            }
+            },
+            updateState = updateState,
+            onCheckForUpdate = onCheckForUpdate
         )
     }
 }
@@ -471,6 +516,10 @@ private fun AuthenticatedAppShell(
     uid: String,
     userEmail: String?,
     prefsRepo: PreferencesRepository,
+    availableUpdate: AppUpdateInfo?,
+    updateState: UpdateCheckState,
+    onDismissUpdate: () -> Unit,
+    onCheckForUpdate: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -708,7 +757,9 @@ private fun AuthenticatedAppShell(
                                 reminderResult = lastReminderResult,
                                 onSetNotifications = { vm.setNotificationsEnabled(it) },
                                 onOpenExams = { currentTab = AppTab.EXAMS },
-                                onOpenRoutine = { currentTab = AppTab.ROUTINE }
+                                onOpenRoutine = { currentTab = AppTab.ROUTINE },
+                                availableUpdate = availableUpdate,
+                                onDismissUpdate = onDismissUpdate
                             )
 
                             AppTab.ROUTINE -> RoutineScreen(
@@ -793,7 +844,9 @@ private fun AuthenticatedAppShell(
                     scope = scope,
                     onSignOutComplete = onSignedOut
                 )
-            }
+            },
+            updateState = updateState,
+            onCheckForUpdate = onCheckForUpdate
         )
     }
 }
