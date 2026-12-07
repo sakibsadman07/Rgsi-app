@@ -38,6 +38,25 @@ object DefaultScheduleData {
         return subjectColorMap[subject.trim().lowercase()] ?: "#0D9488"
     }
 
+    /**
+     * Resolves a subject's canonical hex color so routine cards, spotlight cards,
+     * calendar dots, labels, and exam items always display the exact matching color
+     * for all 8 official subjects even if a cloud document holds a stale/missing hex.
+     */
+    fun resolveSubjectColorHex(subject: String, storedHex: String? = null): String {
+        val canonical = subjectColorMap[subject.trim().lowercase()]
+        if (canonical != null) return canonical
+        val trimmed = storedHex?.trim()
+        return if (!trimmed.isNullOrBlank()) trimmed else "#0D9488"
+    }
+
+    fun resolveSubjectColor(
+        subject: String,
+        storedHex: String? = null
+    ): androidx.compose.ui.graphics.Color {
+        return parseHexColor(resolveSubjectColorHex(subject, storedHex))
+    }
+
     val presetSwatches: List<GradientSwatch> = listOf(
         GradientSwatch(0, "Survey Teal", "সার্ভে টিল", "#0F766E", "#0284C7"),
         GradientSwatch(1, "Padma Blue", "পদ্মা নীল", "#1D4ED8", "#0EA5E9"),

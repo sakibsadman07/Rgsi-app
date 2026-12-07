@@ -76,6 +76,9 @@ import com.example.ui.theme.StatusWarnBg
 import com.example.ui.theme.StatusWarnBgDark
 import com.example.ui.theme.StatusWarnFg
 import com.example.ui.theme.StatusWarnFgDark
+import com.example.ui.theme.subjectBadgeBg
+import com.example.ui.theme.subjectBadgeFg
+import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -232,7 +235,7 @@ fun RoutinePeriodCard(
     showBreakdownDefault: Boolean = false
 ) {
     val accent = LocalAccentGradient.current
-    val subjectColor = parseHexColor(entry.subjectColorHex, Color(0xFF0D9488))
+    val subjectColor = DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
     var expanded by remember(entry.id) { mutableStateOf(showBreakdownDefault) }
     val subSlots = remember(entry.startPeriod, entry.endPeriod) {
         LocaleUtils.subPeriodBreakdown(entry)
@@ -305,10 +308,12 @@ fun RoutinePeriodCard(
     }
 
     val borderColor = if (status == ClassStatus.LIVE) {
-        if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.7f) else StatusLiveFg.copy(alpha = 0.55f)
+        if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.78f) else StatusLiveFg.copy(alpha = 0.65f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant
+        subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
     }
+    val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
+    val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
 
     Surface(
         modifier = modifier
@@ -321,7 +326,8 @@ fun RoutinePeriodCard(
             ),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (status == ClassStatus.LIVE) 2.dp else 0.dp,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = if (accent.isDark || accent.isLiteMode) 0.dp else 1.5.dp,
         border = BorderStroke(if (status == ClassStatus.LIVE) 1.5.dp else 1.dp, borderColor)
     ) {
         Row(
@@ -329,10 +335,10 @@ fun RoutinePeriodCard(
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
         ) {
-            // Crisp subject-color left bar
+            // Crisp subject-color left accent stripe
             Box(
                 modifier = Modifier
-                    .width(5.dp)
+                    .width(6.dp)
                     .fillMaxHeight()
                     .background(subjectColor)
             )
@@ -342,32 +348,37 @@ fun RoutinePeriodCard(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Top metadata row: period pill + duration + status chip
+                // Top metadata row: period badge + duration + status chip (wraps cleanly on narrow screens)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = subjectColor.copy(alpha = if (accent.isDark) 0.24f else 0.12f)
+                            color = badgeBg,
+                            border = BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
                         ) {
                             Text(
                                 text = LocaleUtils.periodLabel(entry, strings.lang),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (accent.isDark) Color.White.copy(alpha = 0.92f) else subjectColor,
+                                color = badgeFg,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                         Text(
                             text = LocaleUtils.durationLabel(entry, strings.lang),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
 

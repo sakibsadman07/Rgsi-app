@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
+import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.NoticeEntry
 import com.example.data.RoutineEntry
@@ -185,7 +186,7 @@ fun AdminScreen(
                     val isCloud = routineSnap?.isFromCloud == true
                     items(items, key = { "adm_r_${it.id}" }) { entry ->
                         AdminItemRow(
-                            colorHex = entry.subjectColorHex,
+                            colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
                             title = if (entry.freePeriod) strings.freePeriodLabel else entry.subject,
                             subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
                             meta = if (entry.freePeriod) "" else "${entry.teacherCode} • ${strings.room} ${entry.room}",
@@ -201,7 +202,7 @@ fun AdminScreen(
                     val isCloud = examsSnap?.isFromCloud == true
                     items(items, key = { "adm_e_${it.id}" }) { exam ->
                         AdminItemRow(
-                            colorHex = exam.subjectColorHex,
+                            colorHex = DefaultScheduleData.resolveSubjectColorHex(exam.subject, exam.subjectColorHex),
                             title = "${exam.subject} (${exam.subjectCode})",
                             subtitle = LocaleUtils.formatIsoDate(exam.dateIso, strings.lang, includeDay = true),
                             meta = LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang),

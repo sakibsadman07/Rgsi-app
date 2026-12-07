@@ -7,15 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -46,14 +49,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
+import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
-import com.example.data.parseHexColor
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
+import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.subjectBadgeBg
+import com.example.ui.theme.subjectBadgeFg
+import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 import java.util.Calendar
@@ -230,12 +237,16 @@ fun CalendarScreen(
                                     val hasExam = dayExams.isNotEmpty()
 
                                     val dotColors: List<Color> = if (hasExam) {
-                                        dayExams.take(3).map { parseHexColor(it.subjectColorHex) }
+                                        dayExams.take(3).map {
+                                            DefaultScheduleData.resolveSubjectColor(it.subject, it.subjectColorHex)
+                                        }
                                     } else {
-                                        dayClasses.map { it.subjectColorHex }
+                                        dayClasses.map {
+                                            DefaultScheduleData.resolveSubjectColorHex(it.subject, it.subjectColorHex)
+                                        }
                                             .distinct()
                                             .take(3)
-                                            .map { parseHexColor(it) }
+                                            .map { com.example.data.parseHexColor(it) }
                                     }
 
                                     Box(
@@ -326,46 +337,60 @@ fun CalendarScreen(
                 )
             }
             items(selectedExams, key = { "cal_exam_${it.id}" }) { exam ->
-                val color = parseHexColor(exam.subjectColorHex)
+                val isDark = LocalAccentGradient.current.isDark
+                val color = DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = color.copy(alpha = 0.1f),
-                    border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, subjectCardBorder(color, isDark, MaterialTheme.colorScheme.outlineVariant))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .height(IntrinsicSize.Min)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(color),
-                            contentAlignment = Alignment.Center
+                                .width(6.dp)
+                                .fillMaxHeight()
+                                .background(color)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.School,
-                                contentDescription = exam.subject,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = exam.subject,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)} • ${LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(subjectBadgeBg(color, isDark)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.School,
+                                    contentDescription = exam.subject,
+                                    tint = subjectBadgeFg(color, isDark),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = exam.subject,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)} • ${LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

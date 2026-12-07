@@ -12,9 +12,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,11 +71,11 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.ClassDay
 import com.example.data.ClassStatus
+import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
-import com.example.data.parseHexColor
 import com.example.notifications.ReminderScheduleResult
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
@@ -79,6 +83,9 @@ import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.subjectBadgeBg
+import com.example.ui.theme.subjectBadgeFg
+import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 import java.util.Calendar
@@ -405,7 +412,7 @@ fun HomeScreen(
             if (upcomingExam != null) {
                 item(key = "next_exam_preview") {
                     val cd = LocaleUtils.computeExamCountdown(upcomingExam, nowMillis)
-                    val color = parseHexColor(upcomingExam.subjectColorHex)
+                    val color = DefaultScheduleData.resolveSubjectColor(upcomingExam.subject, upcomingExam.subjectColorHex)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -878,6 +885,7 @@ private fun HomeClassEndNotificationCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpotlightClassCard(
     entry: RoutineEntry,
@@ -885,99 +893,136 @@ private fun SpotlightClassCard(
     strings: AppStrings,
     headerOverride: String? = null
 ) {
-    val subjectColor = parseHexColor(entry.subjectColorHex)
+    val accent = LocalAccentGradient.current
+    val subjectColor = DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
+    val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
+    val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_spotlight_card"),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, subjectColor.copy(alpha = 0.45f))
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = if (accent.isDark || accent.isLiteMode) 0.dp else 2.dp,
+        border = BorderStroke(
+            1.2.dp,
+            subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
+        )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .height(IntrinsicSize.Min)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.EventAvailable,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = headerOverride ?: if (isLive) strings.currentClass else strings.nextClass,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = LocaleUtils.periodLabel(entry, strings.lang),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            Text(
-                text = entry.subject,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+            Box(
+                modifier = Modifier
+                    .width(6.dp)
+                    .fillMaxHeight()
+                    .background(subjectColor)
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.EventAvailable,
+                            contentDescription = null,
+                            tint = badgeFg,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = headerOverride ?: if (isLive) strings.currentClass else strings.nextClass,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = badgeBg
+                    ) {
+                        Text(
+                            text = LocaleUtils.periodLabel(entry, strings.lang),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
-                if (entry.room.isNotBlank()) {
+                Text(
+                    text = entry.subject,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Outlined.MeetingRoom,
+                            imageVector = Icons.Outlined.Schedule,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "${strings.room} ${LocaleUtils.localizeDigits(entry.room, strings.lang)}",
+                            text = LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                    if (entry.room.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.MeetingRoom,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "${strings.room}: ${LocaleUtils.localizeDigits(entry.room, strings.lang)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
-            }
-            if (entry.teacher.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "${entry.teacher} (${entry.teacherCode})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (entry.teacher.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        val teacherText = if (entry.teacherCode.isNotBlank()) {
+                            "${entry.teacher} (${entry.teacherCode})"
+                        } else entry.teacher
+                        Text(
+                            text = teacherText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,11 +39,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.PerformanceMode
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
-import com.example.data.parseHexColor
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MetaIconText
@@ -51,6 +53,9 @@ import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
+import com.example.ui.theme.subjectBadgeBg
+import com.example.ui.theme.subjectBadgeFg
+import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -163,6 +168,7 @@ fun ExamsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExamCard(
     index: Int,
@@ -172,7 +178,9 @@ private fun ExamCard(
     strings: AppStrings
 ) {
     val accent = LocalAccentGradient.current
-    val subjectColor = parseHexColor(exam.subjectColorHex)
+    val subjectColor = DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
+    val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
+    val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
     val countdown = LocaleUtils.computeExamCountdown(exam, nowMillis)
 
     Surface(
@@ -181,7 +189,12 @@ private fun ExamCard(
             .testTag("exam_card_${exam.subjectCode}"),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = if (accent.isDark || accent.isLiteMode) 0.dp else 1.5.dp,
+        border = BorderStroke(
+            1.dp,
+            subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
+        )
     ) {
         Row(
             modifier = Modifier
@@ -190,9 +203,9 @@ private fun ExamCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(5.dp)
+                    .width(6.dp)
                     .fillMaxHeight()
-                    .background(if (countdown.isCompleted) MaterialTheme.colorScheme.outline else subjectColor)
+                    .background(if (countdown.isCompleted) subjectColor.copy(alpha = 0.45f) else subjectColor)
             )
             Column(
                 modifier = Modifier
@@ -202,20 +215,24 @@ private fun ExamCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = subjectColor.copy(alpha = if (accent.isDark) 0.24f else 0.12f)
-                    ) {
-                        Text(
-                            text = "#${LocaleUtils.num(index, strings.lang)} • ${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (accent.isDark) Color.White.copy(alpha = 0.92f) else subjectColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                    Box(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = badgeBg,
+                            border = BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
+                        ) {
+                            Text(
+                                text = "#${LocaleUtils.num(index, strings.lang)} • ${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = badgeFg,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     if (countdown.isCompleted) {
@@ -270,7 +287,10 @@ private fun ExamCard(
                         icon = Icons.Outlined.CalendarToday,
                         text = LocaleUtils.formatIsoDate(exam.dateIso, strings.lang, includeDay = true)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         MetaIconText(
                             icon = Icons.Outlined.Schedule,
                             text = LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)

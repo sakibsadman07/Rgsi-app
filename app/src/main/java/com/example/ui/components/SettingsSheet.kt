@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -100,10 +101,18 @@ fun SettingsSheet(
         onSetNotifications(granted)
     }
 
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        labelColor = MaterialTheme.colorScheme.onSurface,
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -115,23 +124,30 @@ fun SettingsSheet(
             Text(
                 text = strings.settingsTitle,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             // Language
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(strings.languageLabel, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    strings.languageLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = preferences.language == AppLanguage.EN,
                         onClick = { onSetLanguage(AppLanguage.EN) },
                         label = { Text("English") },
+                        colors = chipColors,
                         modifier = Modifier.testTag("settings_lang_en")
                     )
                     FilterChip(
                         selected = preferences.language == AppLanguage.BN,
                         onClick = { onSetLanguage(AppLanguage.BN) },
                         label = { Text("বাংলা") },
+                        colors = chipColors,
                         modifier = Modifier.testTag("settings_lang_bn")
                     )
                 }
@@ -139,45 +155,62 @@ fun SettingsSheet(
 
             // Theme Mode
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(strings.themeLabel, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    strings.themeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = preferences.themeMode == ThemeMode.SYSTEM,
                         onClick = { onSetThemeMode(ThemeMode.SYSTEM) },
-                        label = { Text(strings.themeSystem) }
+                        label = { Text(strings.themeSystem) },
+                        colors = chipColors,
+                        modifier = Modifier.testTag("settings_theme_system")
                     )
                     FilterChip(
                         selected = preferences.themeMode == ThemeMode.LIGHT,
                         onClick = { onSetThemeMode(ThemeMode.LIGHT) },
-                        label = { Text(strings.themeLight) }
+                        label = { Text(strings.themeLight) },
+                        colors = chipColors,
+                        modifier = Modifier.testTag("settings_theme_light")
                     )
                     FilterChip(
                         selected = preferences.themeMode == ThemeMode.DARK,
                         onClick = { onSetThemeMode(ThemeMode.DARK) },
-                        label = { Text(strings.themeDark) }
+                        label = { Text(strings.themeDark) },
+                        colors = chipColors,
+                        modifier = Modifier.testTag("settings_theme_dark")
                     )
                 }
             }
 
             // Performance Mode
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(strings.performanceLabel, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    strings.performanceLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = preferences.performanceMode == PerformanceMode.AUTO,
                         onClick = { onSetPerformanceMode(PerformanceMode.AUTO) },
-                        label = { Text(strings.perfAuto) }
+                        label = { Text(strings.perfAuto) },
+                        colors = chipColors
                     )
                     FilterChip(
                         selected = preferences.performanceMode == PerformanceMode.LITE,
                         onClick = { onSetPerformanceMode(PerformanceMode.LITE) },
                         label = { Text(strings.perfLite) },
+                        colors = chipColors,
                         modifier = Modifier.testTag("settings_perf_lite")
                     )
                     FilterChip(
                         selected = preferences.performanceMode == PerformanceMode.FULL,
                         onClick = { onSetPerformanceMode(PerformanceMode.FULL) },
-                        label = { Text(strings.perfFull) }
+                        label = { Text(strings.perfFull) },
+                        colors = chipColors
                     )
                 }
                 Text(
