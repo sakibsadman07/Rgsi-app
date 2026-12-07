@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "RGSI Class Routine"
+rootProject.name = "RGSI INSIDER"
 
 include(":app")

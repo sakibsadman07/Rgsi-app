@@ -15,6 +15,7 @@ import com.example.data.ThemeMode
 import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.example.notifications.ClassReminderScheduler
+import com.example.notifications.ReminderScheduleResult
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -57,6 +58,11 @@ class RgsiViewModel(
 
     private val _feedback = MutableStateFlow<StatusBannerMessage?>(null)
     val feedback: StateFlow<StatusBannerMessage?> = _feedback.asStateFlow()
+
+    private val _lastReminderResult = MutableStateFlow<ReminderScheduleResult?>(null)
+    val lastReminderResult: StateFlow<ReminderScheduleResult?> = _lastReminderResult.asStateFlow()
+
+    private var lastCheckedMinute: Long = -1L
 
     val routineState: StateFlow<UiState<SyncSnapshot<RoutineEntry>>> = repository.observeRoutine()
         .map<SyncSnapshot<RoutineEntry>, UiState<SyncSnapshot<RoutineEntry>>> { UiState.Success(it) }
@@ -120,7 +126,24 @@ class RgsiViewModel(
     private fun startClockTicker() {
         viewModelScope.launch {
             while (isActive) {
-                _nowMillis.value = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                _nowMillis.value = now
+                val currentMinute = now / 60_000L
+                if (currentMinute != lastCheckedMinute) {
+                    lastCheckedMinute = currentMinute
+                    if (preferences.value.notificationsEnabled) {
+                        val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
+                        if (routine.isNotEmpty()) {
+                            ClassReminderScheduler.notifyIfClassJustEndedInForeground(
+                                context = appContext,
+                                routine = routine,
+                                language = preferences.value.language,
+                                prefsRepo = prefsRepo,
+                                nowMillis = now
+                            )
+                        }
+                    }
+                }
                 val intervalMs = if (preferences.value.performanceMode == PerformanceMode.LITE) {
                     60_000L
                 } else {
@@ -165,20 +188,25 @@ class RgsiViewModel(
             prefsRepo.setNotificationsEnabled(enabled)
             if (enabled) {
                 val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
-                ClassReminderScheduler.scheduleTodayReminders(
+                _lastReminderResult.value = ClassReminderScheduler.scheduleTodayReminders(
                     context = appContext,
                     routine = routine,
                     language = preferences.value.language,
                     prefsRepo = prefsRepo
                 )
+            } else {
+                _lastReminderResult.value = null
             }
         }
     }
 
     fun syncRemindersIfEnabled(routine: List<RoutineEntry>) {
-        if (!preferences.value.notificationsEnabled) return
+        if (!preferences.value.notificationsEnabled) {
+            _lastReminderResult.value = null
+            return
+        }
         viewModelScope.launch {
-            ClassReminderScheduler.scheduleTodayReminders(
+            _lastReminderResult.value = ClassReminderScheduler.scheduleTodayReminders(
                 context = appContext,
                 routine = routine,
                 language = preferences.value.language,

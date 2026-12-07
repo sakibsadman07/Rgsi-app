@@ -4,10 +4,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.outlined.FreeBreakfast
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,14 +47,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
@@ -67,6 +78,149 @@ import com.example.ui.theme.StatusWarnFg
 import com.example.ui.theme.StatusWarnFgDark
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
+
+/**
+ * Displays the exact uploaded RGSI INSIDER institute emblem without stretching,
+ * placed inside a clean white circular badge with a graceful fallback icon if unavailable.
+ */
+@Composable
+fun RgsiLogoBadge(
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "RGSI INSIDER logo"
+) {
+    val context = LocalContext.current
+    val hasLogoDrawable = remember(context) {
+        try {
+            context.resources.getResourceTypeName(R.drawable.rgsi_logo) == "drawable"
+        } catch (_: Exception) {
+            false
+        }
+    }
+    Surface(
+        modifier = modifier.size(size),
+        shape = CircleShape,
+        color = Color.White,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        shadowElevation = 1.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding((size.value * 0.08f).dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (hasLogoDrawable) {
+                Image(
+                    painter = painterResource(id = R.drawable.rgsi_logo),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.School,
+                    contentDescription = contentDescription,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(size * 0.56f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean, eye-friendly subtle gradient + faint surveying contour arcs & grid crosshairs.
+ * Automatically disabled in Lite performance mode for maximum efficiency.
+ */
+@Composable
+fun RgsiPatternBackground(
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val accent = LocalAccentGradient.current
+    val baseBg = MaterialTheme.colorScheme.background
+    val isDark = accent.isDark
+
+    val bgModifier = if (accent.isLiteMode) {
+        modifier.background(baseBg)
+    } else {
+        val topTint = accent.start.copy(alpha = if (isDark) 0.11f else 0.07f)
+        val bottomTint = accent.end.copy(alpha = if (isDark) 0.08f else 0.05f)
+        val lineColor = accent.start.copy(alpha = if (isDark) 0.085f else 0.065f)
+        val crossColor = accent.end.copy(alpha = if (isDark) 0.07f else 0.05f)
+        modifier
+            .background(baseBg)
+            .drawBehind {
+                // Soft diagonal ambient wash
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(topTint, Color.Transparent, bottomTint),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
+                )
+
+                // Faint surveying topographic concentric rings (top-right)
+                val trCenter = Offset(size.width * 0.94f, size.height * 0.08f)
+                val ringStroke = Stroke(width = 1.dp.toPx())
+                listOf(0.22f, 0.34f, 0.46f, 0.58f).forEach { factor ->
+                    drawCircle(
+                        color = lineColor,
+                        radius = size.minDimension * factor,
+                        center = trCenter,
+                        style = ringStroke
+                    )
+                }
+
+                // Faint bottom-left contour arcs
+                val blCenter = Offset(size.width * 0.06f, size.height * 0.92f)
+                listOf(0.20f, 0.33f, 0.46f).forEach { factor ->
+                    drawCircle(
+                        color = crossColor,
+                        radius = size.minDimension * factor,
+                        center = blCenter,
+                        style = ringStroke
+                    )
+                }
+
+                // Subtle survey coordinate crosshairs grid
+                val step = 56.dp.toPx()
+                val arm = 3.dp.toPx()
+                val crossStroke = 0.8.dp.toPx()
+                var y = step * 0.6f
+                while (y < size.height) {
+                    var x = step * 0.6f
+                    while (x < size.width) {
+                        drawLine(
+                            color = crossColor,
+                            start = Offset(x - arm, y),
+                            end = Offset(x + arm, y),
+                            strokeWidth = crossStroke
+                        )
+                        drawLine(
+                            color = crossColor,
+                            start = Offset(x, y - arm),
+                            end = Offset(x, y + arm),
+                            strokeWidth = crossStroke
+                        )
+                        x += step
+                    }
+                    y += step
+                }
+            }
+    }
+
+    Box(
+        modifier = bgModifier,
+        contentAlignment = contentAlignment,
+        content = content
+    )
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

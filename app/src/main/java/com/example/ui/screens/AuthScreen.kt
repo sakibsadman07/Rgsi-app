@@ -63,6 +63,8 @@ import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.data.AppLanguage
 import com.example.ui.components.CreditFooter
+import com.example.ui.components.RgsiLogoBadge
+import com.example.ui.components.RgsiPatternBackground
 import com.example.ui.theme.LocalAccentGradient
 import com.example.util.AppStrings
 
@@ -91,10 +93,9 @@ fun AuthScreen(
         )
     }
 
-    Box(
+    RgsiPatternBackground(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
@@ -191,18 +192,27 @@ fun AuthScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = strings.appTitle,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                RgsiLogoBadge(
+                                    size = 50.dp,
+                                    contentDescription = strings.appTitle
                                 )
-                                Text(
-                                    text = strings.instituteName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.92f)
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = strings.appTitle,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = strings.instituteName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.92f)
+                                    )
+                                }
                             }
                         }
                     }

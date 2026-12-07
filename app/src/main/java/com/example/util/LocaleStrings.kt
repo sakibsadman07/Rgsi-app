@@ -246,6 +246,101 @@ object LocaleUtils {
         }
     }
 
+    data class HomeScheduleResolution(
+        val todayDay: ClassDay,
+        val todayCal: Calendar,
+        val todayEntries: List<RoutineEntry>,
+        val todayFinished: Boolean,
+        val targetDay: ClassDay?,
+        val targetCal: Calendar?,
+        val targetEntries: List<RoutineEntry>,
+        val daysAhead: Int
+    ) {
+        val isShowingToday: Boolean get() = daysAhead == 0 && targetDay == todayDay
+        /** Strictly true ONLY when the next working class day is literally tomorrow (+1 day). */
+        val isTomorrow: Boolean get() = daysAhead == 1 && targetDay != null && !targetDay.isWeekend
+    }
+
+    /**
+     * Resolves which day's routine should be shown on the Home screen:
+     * - On Sun–Thu before today's last class ends (default 13:15 / 1:15 PM), shows today.
+     * - After today's last class ends (>= 13:15) or on Fri/Sat weekend, advances to the
+     *   next Sun–Thu working day that actually has scheduled routine entries.
+     * - Never fabricates a wrong day if no routine entries exist at all.
+     */
+    fun resolveHomeSchedule(
+        nowMillis: Long,
+        allRoutine: List<RoutineEntry>
+    ): HomeScheduleResolution {
+        val todayCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val todayDay = ClassDay.fromCalendarDay(todayCal.get(Calendar.DAY_OF_WEEK))
+        val nowMinutes = todayCal.get(Calendar.HOUR_OF_DAY) * 60 + todayCal.get(Calendar.MINUTE)
+
+        val todayEntries = if (todayDay.isWeekend) {
+            emptyList()
+        } else {
+            allRoutine
+                .filter { it.dayOfWeek.equals(todayDay.key, ignoreCase = true) }
+                .sortedBy { it.startPeriod }
+        }
+
+        val lastEndMinutes = todayEntries
+            .filter { !it.freePeriod }
+            .mapNotNull { parseTimeMinutes(it.endTime) }
+            .maxOrNull() ?: (13 * 60 + 15) // 1:15 PM default
+
+        val todayFinished = !todayDay.isWeekend && todayEntries.isNotEmpty() && nowMinutes >= lastEndMinutes
+
+        if (!todayDay.isWeekend && todayEntries.isNotEmpty() && !todayFinished) {
+            return HomeScheduleResolution(
+                todayDay = todayDay,
+                todayCal = todayCal,
+                todayEntries = todayEntries,
+                todayFinished = false,
+                targetDay = todayDay,
+                targetCal = todayCal,
+                targetEntries = todayEntries,
+                daysAhead = 0
+            )
+        }
+
+        // Advance up to 7 days to find the next real Sun–Thu working day with classes
+        for (offset in 1..7) {
+            val candidateCal = (todayCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+            }
+            val candidateDay = ClassDay.fromCalendarDay(candidateCal.get(Calendar.DAY_OF_WEEK))
+            if (candidateDay.isWeekend) continue
+            val candidateEntries = allRoutine
+                .filter { it.dayOfWeek.equals(candidateDay.key, ignoreCase = true) }
+                .sortedBy { it.startPeriod }
+            if (candidateEntries.isNotEmpty()) {
+                return HomeScheduleResolution(
+                    todayDay = todayDay,
+                    todayCal = todayCal,
+                    todayEntries = todayEntries,
+                    todayFinished = todayFinished,
+                    targetDay = candidateDay,
+                    targetCal = candidateCal,
+                    targetEntries = candidateEntries,
+                    daysAhead = offset
+                )
+            }
+        }
+
+        // No scheduled routine entries found anywhere
+        return HomeScheduleResolution(
+            todayDay = todayDay,
+            todayCal = todayCal,
+            todayEntries = todayEntries,
+            todayFinished = todayFinished,
+            targetDay = null,
+            targetCal = null,
+            targetEntries = emptyList(),
+            daysAhead = 0
+        )
+    }
+
     fun isValidHexColor(input: String): Boolean =
         Regex("^#[0-9a-fA-F]{6}$").matches(input.trim())
 
@@ -262,10 +357,53 @@ object LocaleUtils {
 class AppStrings(val lang: AppLanguage) {
     private val bn = lang == AppLanguage.BN
 
-    val appTitle = "RGSI Class Routine"
+    val appTitle = "RGSI INSIDER"
     val instituteName = if (bn) DefaultScheduleData.INSTITUTE_NAME_BN else DefaultScheduleData.INSTITUTE_NAME_EN
     val semesterLabel = if (bn) DefaultScheduleData.SEMESTER_BN else DefaultScheduleData.SEMESTER_EN
     val classStartInfo = if (bn) "ক্লাস শুরু: ১১ অক্টোবর ২০২৬" else "Classes start: 11 Oct 2026"
+
+    // Smart next working day labels
+    val todayLabel = if (bn) "আজ" else "Today"
+    val tomorrowLabel = if (bn) "আগামীকাল" else "Tomorrow"
+    val nextClassDayLabel = if (bn) "পরবর্তী কার্যদিবস" else "Next Class Day"
+    val showingRoutineFor = if (bn) "প্রদর্শিত রুটিনের তারিখ" else "Showing routine for"
+    val afterLastClassNotice = if (bn)
+        "আজকের শেষ ক্লাস (দুপুর ১:১৫) শেষ হয়েছে — তাই নিচে পরবর্তী কার্যদিবসের রুটিন দেখানো হচ্ছে।"
+    else
+        "Today’s last class (1:15 PM) has ended — showing the next class day’s routine."
+    val weekendShowingNextNotice = if (bn)
+        "আজ সাপ্তাহিক ছুটি (শুক্র–শনি) — তাই নিচে পরবর্তী কার্যদিবসের রুটিন দেখানো হচ্ছে।"
+    else
+        "Today is a weekend (Fri–Sat) — showing the next class day’s routine."
+    val viewTodayFinished = if (bn) "আজকের শেষ ক্লাসগুলো দেখুন" else "View today’s finished classes"
+    val viewNextDayRoutine = if (bn) "পরবর্তী কার্যদিবস দেখুন" else "Back to next class day"
+
+    // Home Class-end notifications card
+    val notifCardTitle = if (bn) "ক্লাস শেষের নোটিফিকেশন" else "Class-end notifications"
+    val notifEnableBtn = if (bn) "চালু করুন" else "Enable"
+    val notifDisableBtn = if (bn) "বন্ধ করুন" else "Disable"
+    val notifEnabledStatus = if (bn) "চালু আছে" else "Enabled"
+    val notifOffDesc = if (bn)
+        "প্রতিটি ক্লাসের শেষ সময়ে একবার নোটিফিকেশন পেতে চালু করুন।"
+    else
+        "Tap to receive a single alert when each scheduled class ends."
+    val notifDeniedMsg = if (bn)
+        "নোটিফিকেশন অনুমতি দেওয়া হয়নি। চালু করতে ফোনের App Settings → Notifications থেকে অনুমতি দিন।"
+    else
+        "Notification permission was denied. Enable it in Android App Settings → Notifications."
+    val notifNoRemainingToday = if (bn)
+        "আজ আর কোনো বাকি ক্লাস নেই। পরবর্তী ক্লাসের দিনে রিমাইন্ডার সেট হবে।"
+    else
+        "No remaining classes left today. Alerts will schedule on the next class day."
+    val notifLimitationNote = if (bn)
+        "অ্যাপ খোলা থাকলে timer প্রতিটি ক্লাস শেষে একবার অ্যালার্ট দেয়। অ্যাপ বন্ধ বা force-stop থাকলে নির্ভরযোগ্য background notification-এর জন্য server push (FCM) ও OS অনুমতি প্রয়োজন।"
+    else
+        "While open, an in-app timer alerts once per class end. Reliable delivery when the app is closed depends on OS battery policies or server push (FCM)."
+    fun notifScheduledSummary(count: Int): String = if (bn) {
+        "আজকের বাকি ${LocaleUtils.num(count, lang)}টি ক্লাসের শেষের জন্য রিমাইন্ডার সেট হয়েছে (প্রতি ক্লাসে সর্বোচ্চ ১ বার)।"
+    } else {
+        "Scheduled once each for $count remaining class(es) today."
+    }
 
     // Tabs
     val tabHome = if (bn) "হোম" else "Home"

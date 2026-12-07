@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,9 @@ import com.example.data.PreferencesRepository
 import com.example.data.RgsiRepository
 import com.example.data.UiState
 import com.example.data.UserPreferences
+import com.example.notifications.ReminderScheduleResult
+import com.example.ui.components.RgsiLogoBadge
+import com.example.ui.components.RgsiPatternBackground
 import com.example.ui.components.SettingsSheet
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AuthScreen
@@ -156,6 +160,7 @@ private fun GuestAppShell(
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var lastReminderResult by remember { mutableStateOf<ReminderScheduleResult?>(null) }
 
     LaunchedEffect(preferences.performanceMode) {
         while (true) {
@@ -169,14 +174,28 @@ private fun GuestAppShell(
         }
     }
 
+    LaunchedEffect(nowMillis / 60_000L, preferences.notificationsEnabled, preferences.language) {
+        if (preferences.notificationsEnabled) {
+            com.example.notifications.ClassReminderScheduler.notifyIfClassJustEndedInForeground(
+                context = context.applicationContext,
+                routine = com.example.data.DefaultScheduleData.routineEntries,
+                language = preferences.language,
+                prefsRepo = prefsRepo,
+                nowMillis = nowMillis
+            )
+        }
+    }
+
     LaunchedEffect(preferences.notificationsEnabled, preferences.language) {
         if (preferences.notificationsEnabled) {
-            com.example.notifications.ClassReminderScheduler.scheduleTodayReminders(
+            lastReminderResult = com.example.notifications.ClassReminderScheduler.scheduleTodayReminders(
                 context = context.applicationContext,
                 routine = com.example.data.DefaultScheduleData.routineEntries,
                 language = preferences.language,
                 prefsRepo = prefsRepo
             )
+        } else {
+            lastReminderResult = null
         }
     }
 
@@ -231,20 +250,29 @@ private fun GuestAppShell(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     title = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = strings.appTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RgsiLogoBadge(
+                                size = 30.dp,
+                                contentDescription = strings.appTitle
                             )
-                            Text(
-                                text = strings.semesterLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                            Column(horizontalAlignment = Alignment.Start) {
+                                Text(
+                                    text = strings.appTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = strings.semesterLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -341,11 +369,10 @@ private fun GuestAppShell(
                         }
                     }
                 }
-                Box(
+                RgsiPatternBackground(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background),
+                        .fillMaxHeight(),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Box(
@@ -359,6 +386,11 @@ private fun GuestAppShell(
                                 examsState = examsState,
                                 nowMillis = nowMillis,
                                 strings = strings,
+                                notificationsEnabled = preferences.notificationsEnabled,
+                                reminderResult = lastReminderResult,
+                                onSetNotifications = { enabled ->
+                                    scope.launch { prefsRepo.setNotificationsEnabled(enabled) }
+                                },
                                 onOpenExams = { currentTab = AppTab.EXAMS },
                                 onOpenRoutine = { currentTab = AppTab.ROUTINE }
                             )
@@ -453,6 +485,7 @@ private fun AuthenticatedAppShell(
     val noticesState by vm.noticesState.collectAsStateWithLifecycle()
     val isMutating by vm.isMutating.collectAsStateWithLifecycle()
     val feedback by vm.feedback.collectAsStateWithLifecycle()
+    val lastReminderResult by vm.lastReminderResult.collectAsStateWithLifecycle()
 
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
@@ -515,20 +548,29 @@ private fun AuthenticatedAppShell(
                         }
                     },
                     title = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = if (currentTab == AppTab.ADMIN) strings.adminTitle else strings.appTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RgsiLogoBadge(
+                                size = 30.dp,
+                                contentDescription = strings.appTitle
                             )
-                            Text(
-                                text = strings.semesterLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                            Column(horizontalAlignment = Alignment.Start) {
+                                Text(
+                                    text = if (currentTab == AppTab.ADMIN) strings.adminTitle else strings.appTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = strings.semesterLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -621,11 +663,10 @@ private fun AuthenticatedAppShell(
                     }
                 }
 
-                Box(
+                RgsiPatternBackground(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background),
+                        .fillMaxHeight(),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Box(
@@ -639,6 +680,9 @@ private fun AuthenticatedAppShell(
                                 examsState = examsState,
                                 nowMillis = nowMillis,
                                 strings = strings,
+                                notificationsEnabled = preferences.notificationsEnabled,
+                                reminderResult = lastReminderResult,
+                                onSetNotifications = { vm.setNotificationsEnabled(it) },
                                 onOpenExams = { currentTab = AppTab.EXAMS },
                                 onOpenRoutine = { currentTab = AppTab.ROUTINE }
                             )
@@ -691,6 +735,9 @@ private fun AuthenticatedAppShell(
                                     examsState = examsState,
                                     nowMillis = nowMillis,
                                     strings = strings,
+                                    notificationsEnabled = preferences.notificationsEnabled,
+                                    reminderResult = lastReminderResult,
+                                    onSetNotifications = { vm.setNotificationsEnabled(it) },
                                     onOpenExams = { currentTab = AppTab.EXAMS },
                                     onOpenRoutine = { currentTab = AppTab.ROUTINE }
                                 )

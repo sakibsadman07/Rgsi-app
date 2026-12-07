@@ -1,5 +1,5 @@
 {
-  "name": "RGSI Class Routine",
+  "name": "RGSI INSIDER",
   "description": "Class routine, exam schedule with countdowns, calendar, and institute notices for Rajshahi Government Survey Institute (1st Semester 2026) with bilingual Bangla/English support and role-gated admin management.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

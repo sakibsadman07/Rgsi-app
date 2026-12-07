@@ -111,13 +111,13 @@ jobs:
 
       - name: Rename APK for Release
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk RGSI-Class-Routine.apk
+          cp app/build/outputs/apk/debug/app-debug.apk RGSI-INSIDER.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RGSI-Class-Routine-APK
-          path: RGSI-Class-Routine.apk
+          name: RGSI-INSIDER-APK
+          path: RGSI-INSIDER.apk
 
       - name: Determine release tag
         id: tag
@@ -134,7 +134,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: "RGSI Class Routine (${{ steps.tag.outputs.name }})"
-          body: "Automated APK build for RGSI Class Routine (1st Semester 2026)."
-          files: RGSI-Class-Routine.apk
+          name: "RGSI INSIDER (${{ steps.tag.outputs.name }})"
+          body: "Automated APK build for RGSI INSIDER — Rajshahi Government Survey Institute (1st Semester 2026)."
+          files: RGSI-INSIDER.apk
           make_latest: true

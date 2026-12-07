@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,30 +26,44 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Weekend
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.ClassDay
 import com.example.data.ClassStatus
@@ -53,8 +72,10 @@ import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
 import com.example.data.parseHexColor
+import com.example.notifications.ReminderScheduleResult
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.theme.LocalAccentGradient
@@ -68,16 +89,28 @@ fun HomeScreen(
     examsState: UiState<SyncSnapshot<ExamEntry>>,
     nowMillis: Long,
     strings: AppStrings,
+    notificationsEnabled: Boolean,
+    reminderResult: ReminderScheduleResult?,
+    onSetNotifications: (Boolean) -> Unit,
     onOpenExams: () -> Unit,
     onOpenRoutine: () -> Unit
 ) {
     val accent = LocalAccentGradient.current
-    val todayCal = remember(nowMillis / 60_000L) {
+    val currentMinuteBucket = nowMillis / 60_000L
+    val todayCal = remember(currentMinuteBucket) {
         Calendar.getInstance().apply { timeInMillis = nowMillis }
     }
     val todayDay = ClassDay.fromCalendarDay(todayCal.get(Calendar.DAY_OF_WEEK))
-    val dateText = LocaleUtils.formatCalendarDate(todayCal, strings.lang)
-    val weekdayText = LocaleUtils.dayName(todayDay, strings.lang)
+    val todayDateText = LocaleUtils.formatCalendarDate(todayCal, strings.lang)
+    val todayWeekdayText = LocaleUtils.dayName(todayDay, strings.lang)
+
+    // Allows user to peek back at today's finished classes after 1:15 PM
+    var showTodayFinishedOverride by remember(todayDateText) { mutableStateOf(false) }
+
+    val loadedRoutine = (routineState as? UiState.Success)?.data?.items
+    val scheduleResolution = remember(currentMinuteBucket, loadedRoutine) {
+        loadedRoutine?.let { LocaleUtils.resolveHomeSchedule(nowMillis, it) }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -86,7 +119,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Hero Date & Institute Banner
+        // Hero Date, Logo & Institute Banner (always shows TODAY's current date)
         item(key = "hero") {
             Box(
                 modifier = Modifier
@@ -107,8 +140,8 @@ fun HomeScreen(
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        accent.start.copy(alpha = 0.84f),
-                                        accent.end.copy(alpha = 0.56f)
+                                        accent.start.copy(alpha = 0.86f),
+                                        accent.end.copy(alpha = 0.58f)
                                     )
                                 )
                             )
@@ -118,7 +151,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -136,29 +169,51 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        Text(
-                            text = weekdayText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.95f)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "${strings.todayLabel}: $todayWeekdayText",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = strings.instituteName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
-                    Text(
-                        text = strings.classStartInfo,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RgsiLogoBadge(
+                            size = 52.dp,
+                            contentDescription = strings.appTitle
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = todayDateText,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = strings.instituteName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
+                            Text(
+                                text = strings.classStartInfo,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -177,7 +232,7 @@ fun HomeScreen(
             }
         }
 
-        // Main Today Section
+        // Main Smart Routine Section (Today before 1:15 PM, Next Working Day after 1:15 PM / Weekend)
         when (routineState) {
             is UiState.Loading -> {
                 item(key = "loading") {
@@ -202,21 +257,21 @@ fun HomeScreen(
             }
 
             is UiState.Success -> {
-                val allRoutine = routineState.data.items
-                val todayEntries = allRoutine
-                    .filter { it.dayOfWeek.equals(todayDay.key, ignoreCase = true) }
-                    .sortedBy { it.startPeriod }
+                val resolution = scheduleResolution ?: LocaleUtils.resolveHomeSchedule(nowMillis, routineState.data.items)
 
-                if (todayDay.isWeekend || todayEntries.isEmpty()) {
-                    item(key = "weekend") {
+                if (resolution.targetDay == null || resolution.targetCal == null) {
+                    // Honest empty state when no scheduled routine exists on any day
+                    item(key = "no_routine_anywhere") {
                         EmptyStateCard(
-                            title = strings.weekendTitle,
-                            subtitle = strings.weekendDesc,
-                            icon = Icons.Outlined.Weekend,
+                            title = if (todayDay.isWeekend) strings.weekendTitle else strings.noClassesLabel,
+                            subtitle = if (todayDay.isWeekend) strings.weekendDesc else strings.freePeriodDesc,
+                            icon = if (todayDay.isWeekend) Icons.Outlined.Weekend else Icons.Outlined.EventBusy,
                             modifier = Modifier.testTag("home_weekend_card")
                         )
                     }
-                } else {
+                } else if (resolution.isShowingToday) {
+                    // Active class day before 1:15 PM
+                    val todayEntries = resolution.todayEntries
                     val statuses = todayEntries.associate { it.id to LocaleUtils.computeClassStatus(it, nowMillis) }
                     val liveClass = todayEntries.firstOrNull { !it.freePeriod && statuses[it.id] == ClassStatus.LIVE }
                     val nextClass = todayEntries.firstOrNull { !it.freePeriod && statuses[it.id] == ClassStatus.UPCOMING }
@@ -230,39 +285,16 @@ fun HomeScreen(
                                 strings = strings
                             )
                         }
-                    } else {
-                        item(key = "all_done") {
-                            EmptyStateCard(
-                                title = strings.allFinishedTitle,
-                                subtitle = strings.allFinishedDesc,
-                                icon = Icons.Outlined.CheckCircle
-                            )
-                        }
                     }
 
                     item(key = "today_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = strings.todaysClasses,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = strings.tabRoutine,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onOpenRoutine() }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
+                        RoutineSectionHeader(
+                            title = strings.todaysClasses,
+                            badgeLabel = strings.todayLabel,
+                            dateLine = "${strings.showingRoutineFor}: $todayDateText ($todayWeekdayText)",
+                            actionText = strings.tabRoutine,
+                            onAction = onOpenRoutine
+                        )
                     }
 
                     items(todayEntries, key = { it.id }) { entry ->
@@ -272,8 +304,97 @@ fun HomeScreen(
                             status = statuses[entry.id]
                         )
                     }
+                } else {
+                    // Rolled over after 1:15 PM (todayFinished) OR Fri/Sat weekend -> show next working day
+                    val targetDay = resolution.targetDay
+                    val targetCal = resolution.targetCal
+                    val targetDateText = LocaleUtils.formatCalendarDate(targetCal, strings.lang)
+                    val targetWeekdayText = LocaleUtils.dayName(targetDay, strings.lang)
+                    val rolloverBadge = if (resolution.isTomorrow) {
+                        strings.tomorrowLabel
+                    } else {
+                        strings.nextClassDayLabel
+                    }
+
+                    // Rollover explanation card keeping today's date distinct from routine's date
+                    item(key = "rollover_notice") {
+                        RolloverNoticeCard(
+                            isWeekend = todayDay.isWeekend,
+                            todayDateLine = "${strings.todayLabel}: $todayDateText ($todayWeekdayText)",
+                            targetDateLine = "${strings.showingRoutineFor}: $targetDateText ($targetWeekdayText)",
+                            badgeLabel = rolloverBadge,
+                            canToggleTodayFinished = resolution.todayFinished && resolution.todayEntries.isNotEmpty(),
+                            showingTodayFinished = showTodayFinishedOverride,
+                            onToggleTodayFinished = { showTodayFinishedOverride = !showTodayFinishedOverride },
+                            strings = strings
+                        )
+                    }
+
+                    if (showTodayFinishedOverride && resolution.todayFinished) {
+                        val todayEntries = resolution.todayEntries
+                        val statuses = todayEntries.associate { it.id to ClassStatus.FINISHED }
+
+                        item(key = "finished_today_header") {
+                            RoutineSectionHeader(
+                                title = strings.todaysClasses,
+                                badgeLabel = strings.statusFinished,
+                                dateLine = "${strings.showingRoutineFor}: $todayDateText ($todayWeekdayText)",
+                                actionText = strings.tabRoutine,
+                                onAction = onOpenRoutine
+                            )
+                        }
+
+                        items(todayEntries, key = { "today_${it.id}" }) { entry ->
+                            RoutinePeriodCard(
+                                entry = entry,
+                                strings = strings,
+                                status = statuses[entry.id]
+                            )
+                        }
+                    } else {
+                        val nextEntries = resolution.targetEntries
+                        val firstClass = nextEntries.firstOrNull { !it.freePeriod }
+                        if (firstClass != null) {
+                            item(key = "next_day_spotlight") {
+                                SpotlightClassCard(
+                                    entry = firstClass,
+                                    isLive = false,
+                                    headerOverride = "${strings.nextClass} • $rolloverBadge ($targetWeekdayText)",
+                                    strings = strings
+                                )
+                            }
+                        }
+
+                        item(key = "next_day_header") {
+                            RoutineSectionHeader(
+                                title = "$targetWeekdayText",
+                                badgeLabel = rolloverBadge,
+                                dateLine = "${strings.showingRoutineFor}: $targetDateText ($targetWeekdayText)",
+                                actionText = strings.tabRoutine,
+                                onAction = onOpenRoutine
+                            )
+                        }
+
+                        items(nextEntries, key = { "next_${it.id}" }) { entry ->
+                            RoutinePeriodCard(
+                                entry = entry,
+                                strings = strings,
+                                status = null
+                            )
+                        }
+                    }
                 }
             }
+        }
+
+        // Visible Home "Class-end notifications" Card (permission requested ONLY on button tap)
+        item(key = "home_notifications") {
+            HomeClassEndNotificationCard(
+                notificationsEnabled = notificationsEnabled,
+                reminderResult = reminderResult,
+                strings = strings,
+                onSetNotifications = onSetNotifications
+            )
         }
 
         // Next Upcoming Exam Mini Card
@@ -363,10 +484,406 @@ fun HomeScreen(
 }
 
 @Composable
+private fun RoutineSectionHeader(
+    title: String,
+    badgeLabel: String,
+    dateLine: String,
+    actionText: String,
+    onAction: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                text = actionText,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onAction() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CalendarToday,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = dateLine,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun RolloverNoticeCard(
+    isWeekend: Boolean,
+    todayDateLine: String,
+    targetDateLine: String,
+    badgeLabel: String,
+    canToggleTodayFinished: Boolean,
+    showingTodayFinished: Boolean,
+    onToggleTodayFinished: () -> Unit,
+    strings: AppStrings
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_rollover_notice_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isWeekend) Icons.Outlined.Weekend else Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = if (isWeekend) strings.weekendTitle else strings.allFinishedTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                text = if (isWeekend) strings.weekendShowingNextNotice else strings.afterLastClassNotice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = todayDateLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = targetDateLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (canToggleTodayFinished) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onToggleTodayFinished,
+                        modifier = Modifier.testTag("toggle_today_finished_button")
+                    ) {
+                        Text(
+                            text = if (showingTodayFinished) strings.viewNextDayRoutine else strings.viewTodayFinished,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeClassEndNotificationCard(
+    notificationsEnabled: Boolean,
+    reminderResult: ReminderScheduleResult?,
+    strings: AppStrings,
+    onSetNotifications: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    var permissionDenied by remember { mutableStateOf(false) }
+
+    val hasNotificationPermission: () -> Boolean = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            permissionDenied = false
+            onSetNotifications(true)
+        } else {
+            permissionDenied = true
+            onSetNotifications(false)
+        }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_notifications_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (notificationsEnabled) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (notificationsEnabled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (notificationsEnabled) {
+                            Icons.Outlined.NotificationsActive
+                        } else {
+                            Icons.Outlined.NotificationsOff
+                        },
+                        contentDescription = strings.notifCardTitle,
+                        tint = if (notificationsEnabled) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = strings.notifCardTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (notificationsEnabled) strings.notifEnabledStatus else strings.notifOffDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (notificationsEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+
+                if (notificationsEnabled) {
+                    OutlinedButton(
+                        onClick = {
+                            permissionDenied = false
+                            onSetNotifications(false)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("home_notifications_toggle_button")
+                    ) {
+                        Text(
+                            text = strings.notifDisableBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                permissionDenied = false
+                                onSetNotifications(true)
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("home_notifications_toggle_button")
+                    ) {
+                        Text(
+                            text = strings.notifEnableBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            if (permissionDenied) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = strings.notifDeniedMsg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            } else if (notificationsEnabled && reminderResult != null) {
+                val statusMsg = if (reminderResult.isWeekend || reminderResult.totalRemainingToday == 0) {
+                    strings.notifNoRemainingToday
+                } else {
+                    strings.notifScheduledSummary(reminderResult.scheduledCount)
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                ) {
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            // Honest OS/background limitation note
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(14.dp)
+                )
+                Text(
+                    text = strings.notifLimitationNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SpotlightClassCard(
     entry: RoutineEntry,
     isLive: Boolean,
-    strings: AppStrings
+    strings: AppStrings,
+    headerOverride: String? = null
 ) {
     val subjectColor = parseHexColor(entry.subjectColorHex)
     Surface(
@@ -394,7 +911,7 @@ private fun SpotlightClassCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = if (isLive) strings.currentClass else strings.nextClass,
+                    text = headerOverride ?: if (isLive) strings.currentClass else strings.nextClass,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
