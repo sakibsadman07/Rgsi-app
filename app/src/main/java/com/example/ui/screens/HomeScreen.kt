@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1066,12 +1065,15 @@ private fun SpotlightClassCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .drawBehind {
-                    drawRect(
-                        color = subjectColor,
-                        topLeft = Offset.Zero,
-                        size = Size(6.dp.toPx(), size.height)
-                    )
+                .drawWithCache {
+                    val stripeSize = Size(6.dp.toPx(), size.height)
+                    onDrawBehind {
+                        drawRect(
+                            color = subjectColor,
+                            topLeft = Offset.Zero,
+                            size = stripeSize
+                        )
+                    }
                 }
                 .padding(start = 22.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +79,8 @@ import com.example.ui.components.StatusBadge
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherPickerDialog
 import com.example.ui.components.frostedGlassSheen
+import com.example.ui.components.pressScaleFeedback
+import com.example.ui.components.subtleCardEntrance
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveFg
@@ -163,9 +166,11 @@ fun TeacherScheduleScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Teacher profile header + quick switch actions
-        item(key = "teacher_header") {
+        item(key = "teacher_header", contentType = "teacher_header") {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subtleCardEntrance(reduceMotion = accent.reduceMotion, enabled = true),
                 shape = FrostedCardShape,
                 color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
                 border = BorderStroke(1.2.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary)),
@@ -391,7 +396,7 @@ fun TeacherScheduleScreen(
                         modifier = Modifier.testTag("teacher_day_filter_all")
                     )
                 }
-                items(ClassDay.classDays, key = { it.key }) { day ->
+                items(ClassDay.classDays, key = { it.key }, contentType = { "day_chip" }) { day ->
                     val isSelected = selectedDayFilter == day
                     val isToday = day == todayDay
                     FilterChip(
@@ -491,7 +496,7 @@ fun TeacherScheduleScreen(
                                 )
                             }
                         } else {
-                            items(dayClasses, key = { "ts_${it.key}" }) { merged ->
+                            items(dayClasses, key = { "ts_${it.key}" }, contentType = { "teacher_class_card" }) { merged ->
                                 val status = if (activeDay == todayDay) {
                                     LocaleUtils.computeClassStatus(merged.representative, nowMillis)
                                 } else null
@@ -522,7 +527,7 @@ fun TeacherScheduleScreen(
                                         strings = strings
                                     )
                                 }
-                                items(dayClasses, key = { "fw_${it.key}" }) { merged ->
+                                items(dayClasses, key = { "fw_${it.key}" }, contentType = { "teacher_class_card" }) { merged ->
                                     val status = if (day == todayDay) {
                                         LocaleUtils.computeClassStatus(merged.representative, nowMillis)
                                     } else null
@@ -749,12 +754,20 @@ private fun TeacherClassCard(
     val badgeFg = remember(subjectColor, accent.isDark) { subjectBadgeFg(subjectColor, accent.isDark) }
     val hasExpandableDetails = merged.isLpgCombined || !entry.note.isNullOrBlank() || entry.subjectCode.isNotBlank() || semesterDisplay.isNotBlank()
 
+    val cardInteraction = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (hasExpandableDetails) {
+                    Modifier.pressScaleFeedback(cardInteraction, accent.reduceMotion, pressedScale = 0.982f)
+                } else Modifier
+            )
             .clip(FrostedCardShape)
             .clickable(
                 enabled = hasExpandableDetails,
+                interactionSource = cardInteraction,
+                indication = androidx.compose.material3.ripple(),
                 onClickLabel = strings.lpgTapForDetails
             ) { expanded = !expanded }
             .testTag("teacher_class_card_${merged.key}"),
@@ -953,7 +966,69 @@ private fun TeacherClassCard(
             }
 
             // Expanded details: full LPG department names + semester + subject code + note
-            AnimatedVisibility(visible = expanded) {
+            if (accent.reduceMotion) {
+                if (expanded) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.45f else 0.58f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (merged.isLpgCombined) {
+                                Text(
+                                    text = expandedDeptFullNames,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = semesterDisplay,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (entry.subjectCode.isNotBlank()) {
+                                    Text(
+                                        text = "• ${LocaleUtils.localizeDigits(entry.subjectCode, strings.lang)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (!entry.note.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.StickyNote2,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = entry.note,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                AnimatedVisibility(visible = expanded) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.45f else 0.58f),
@@ -1012,6 +1087,7 @@ private fun TeacherClassCard(
                         }
                     }
                 }
+            }
             }
         }
     }

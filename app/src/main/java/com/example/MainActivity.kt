@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +96,7 @@ import com.example.ui.components.FloatingGlassTopBar
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RgsiPatternBackground
 import com.example.ui.components.SettingsSheet
+import com.example.ui.components.tabTransitionSpec
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CalendarScreen
@@ -104,6 +106,7 @@ import com.example.ui.screens.NoticesScreen
 import com.example.ui.screens.RoutineScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.TeacherScheduleScreen
+import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.RgsiAppTheme
 import com.example.util.AppStrings
 import com.example.util.AppUpdateChecker
@@ -387,9 +390,9 @@ private fun GuestAppShell(
     var showSettings by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var nowMinuteMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    var examTickMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var lastReminderResult by remember { mutableStateOf<ReminderScheduleResult?>(null) }
     val guestSnackbarHostState = remember { SnackbarHostState() }
+    val reduceMotion = LocalAccentGradient.current.reduceMotion
 
     LaunchedEffect(storageError) {
         val err = storageError ?: return@LaunchedEffect
@@ -406,20 +409,6 @@ private fun GuestAppShell(
                 val msIntoMinute = now % 60_000L
                 kotlinx.coroutines.delay((60_000L - msIntoMinute).coerceIn(1_000L, 60_000L))
             }
-        }
-    }
-
-    // 1-second timer runs ONLY while viewing Exams tab in foreground (never in Lite mode)
-    LaunchedEffect(lifecycleOwner, currentTab, preferences.performanceMode) {
-        if (currentTab == AppTab.EXAMS && preferences.performanceMode != com.example.data.PerformanceMode.LITE) {
-            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    examTickMillis = System.currentTimeMillis()
-                    kotlinx.coroutines.delay(1_000L)
-                }
-            }
-        } else {
-            examTickMillis = nowMinuteMillis
         }
     }
 
@@ -569,67 +558,73 @@ private fun GuestAppShell(
                                     scope.launch { prefsRepo.setSelectedDepartment(deptId, clearTeacher = true) }
                                 }
                             )
-                        } else when (currentTab) {
-                            AppTab.HOME -> HomeScreen(
-                                routineState = routineState,
-                                examsState = examsState,
-                                nowMillis = nowMinuteMillis,
-                                strings = strings,
-                                notificationsEnabled = preferences.notificationsEnabled,
-                                reminderResult = lastReminderResult,
-                                onSetNotifications = { enabled ->
-                                    scope.launch { prefsRepo.setNotificationsEnabled(enabled) }
-                                },
-                                onOpenExams = { currentTab = AppTab.EXAMS },
-                                onOpenRoutine = { currentTab = AppTab.ROUTINE },
-                                availableUpdate = availableUpdate,
-                                onDismissUpdate = onDismissUpdate,
-                                departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                selectedTeacher = null,
-                                onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
-                                selectedDepartmentName = selectedDept?.nameEn,
-                                routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
-                            )
-                            AppTab.ROUTINE -> RoutineScreen(
-                                routineState = routineState,
-                                nowMillis = nowMinuteMillis,
-                                strings = strings,
-                                departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                selectedTeacher = null,
-                                onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
-                                selectedDepartmentName = selectedDept?.nameEn,
-                                routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
-                            )
-                            AppTab.CALENDAR -> CalendarScreen(
-                                routineState = routineState,
-                                examsState = examsState,
-                                nowMillis = nowMinuteMillis,
-                                strings = strings,
-                                departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                selectedTeacher = null,
-                                onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
-                                selectedDepartmentName = selectedDept?.nameEn,
-                                routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
-                            )
-                            AppTab.EXAMS -> ExamsScreen(
-                                examsState = examsState,
-                                nowMillis = if (preferences.performanceMode == com.example.data.PerformanceMode.LITE) {
-                                    nowMinuteMillis
-                                } else examTickMillis,
-                                performanceMode = preferences.performanceMode,
-                                strings = strings
-                            )
-                            AppTab.NOTICES, AppTab.ADMIN -> NoticesScreen(
-                                noticesState = noticesState,
-                                strings = strings
-                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = currentTab,
+                                transitionSpec = { tabTransitionSpec(reduceMotion) },
+                                label = "guest_tab_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    AppTab.HOME -> HomeScreen(
+                                        routineState = routineState,
+                                        examsState = examsState,
+                                        nowMillis = nowMinuteMillis,
+                                        strings = strings,
+                                        notificationsEnabled = preferences.notificationsEnabled,
+                                        reminderResult = lastReminderResult,
+                                        onSetNotifications = { enabled ->
+                                            scope.launch { prefsRepo.setNotificationsEnabled(enabled) }
+                                        },
+                                        onOpenExams = { currentTab = AppTab.EXAMS },
+                                        onOpenRoutine = { currentTab = AppTab.ROUTINE },
+                                        availableUpdate = availableUpdate,
+                                        onDismissUpdate = onDismissUpdate,
+                                        departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                        selectedTeacher = null,
+                                        onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
+                                        selectedDepartmentName = selectedDept?.nameEn,
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                    )
+                                    AppTab.ROUTINE -> RoutineScreen(
+                                        routineState = routineState,
+                                        nowMillis = nowMinuteMillis,
+                                        strings = strings,
+                                        departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                        selectedTeacher = null,
+                                        onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
+                                        selectedDepartmentName = selectedDept?.nameEn,
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                    )
+                                    AppTab.CALENDAR -> CalendarScreen(
+                                        routineState = routineState,
+                                        examsState = examsState,
+                                        nowMillis = nowMinuteMillis,
+                                        strings = strings,
+                                        departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                        selectedTeacher = null,
+                                        onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
+                                        selectedDepartmentName = selectedDept?.nameEn,
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                    )
+                                    AppTab.EXAMS -> ExamsScreen(
+                                        examsState = examsState,
+                                        nowMillis = nowMinuteMillis,
+                                        performanceMode = preferences.performanceMode,
+                                        strings = strings
+                                    )
+                                    AppTab.NOTICES, AppTab.ADMIN -> NoticesScreen(
+                                        noticesState = noticesState,
+                                        strings = strings
+                                    )
+                                }
+                            }
                         }
                     }
                 }
                 }
                 if (!useRail && !isTeacherMode) {
-                    FloatingGlassBottomBar(
-                        items = navItems.map { dest ->
+                    val glassNavItems = remember(navItems, currentTab) {
+                        navItems.map { dest ->
                             FloatingGlassNavItem(
                                 route = dest.tab.route,
                                 label = dest.label,
@@ -638,7 +633,10 @@ private fun GuestAppShell(
                                 selected = currentTab == dest.tab,
                                 onClick = { currentTab = dest.tab }
                             )
-                        },
+                        }
+                    }
+                    FloatingGlassBottomBar(
+                        items = glassNavItems,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -788,8 +786,8 @@ private fun AuthenticatedAppShell(
 
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
-    var examTickMillis by remember { mutableStateOf(nowMillis) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val reduceMotion = LocalAccentGradient.current.reduceMotion
 
     // Pause background clock ticks and resync immediately from current device time on return
     DisposableEffect(lifecycleOwner, vm) {
@@ -802,20 +800,6 @@ private fun AuthenticatedAppShell(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // 1-second timer runs ONLY while viewing Exams tab in foreground (never in Lite mode)
-    LaunchedEffect(lifecycleOwner, currentTab, preferences.performanceMode) {
-        if (currentTab == AppTab.EXAMS && preferences.performanceMode != com.example.data.PerformanceMode.LITE) {
-            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    examTickMillis = System.currentTimeMillis()
-                    kotlinx.coroutines.delay(1_000L)
-                }
-            }
-        } else {
-            examTickMillis = nowMillis
-        }
     }
 
     // Redirect out of Admin tab if admin status revokes
@@ -934,121 +918,129 @@ private fun AuthenticatedAppShell(
                                 onChangeTeacher = { newTeacher -> vm.selectTeacher(newTeacher) },
                                 onSwitchToStudentView = { deptId -> vm.selectDepartment(deptId, clearTeacher = true) }
                             )
-                        } else when (currentTab) {
-                            AppTab.HOME -> HomeScreen(
-                                routineState = routineState,
-                                examsState = examsState,
-                                nowMillis = nowMillis,
-                                strings = strings,
-                                notificationsEnabled = preferences.notificationsEnabled,
-                                reminderResult = lastReminderResult,
-                                onSetNotifications = { vm.setNotificationsEnabled(it) },
-                                onOpenExams = { currentTab = AppTab.EXAMS },
-                                onOpenRoutine = { currentTab = AppTab.ROUTINE },
-                                availableUpdate = availableUpdate,
-                                onDismissUpdate = onDismissUpdate,
-                                departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                selectedTeacher = null,
-                                onClearTeacherView = { vm.selectTeacher(null) },
-                                selectedDepartmentName = selectedDept?.nameEn,
-                                routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
-                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = currentTab,
+                                transitionSpec = { tabTransitionSpec(reduceMotion) },
+                                label = "auth_tab_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    AppTab.HOME -> HomeScreen(
+                                        routineState = routineState,
+                                        examsState = examsState,
+                                        nowMillis = nowMillis,
+                                        strings = strings,
+                                        notificationsEnabled = preferences.notificationsEnabled,
+                                        reminderResult = lastReminderResult,
+                                        onSetNotifications = { vm.setNotificationsEnabled(it) },
+                                        onOpenExams = { currentTab = AppTab.EXAMS },
+                                        onOpenRoutine = { currentTab = AppTab.ROUTINE },
+                                        availableUpdate = availableUpdate,
+                                        onDismissUpdate = onDismissUpdate,
+                                        departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                        selectedTeacher = null,
+                                        onClearTeacherView = { vm.selectTeacher(null) },
+                                        selectedDepartmentName = selectedDept?.nameEn,
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                    )
 
-                            AppTab.ROUTINE -> RoutineScreen(
-                                routineState = routineState,
-                                nowMillis = nowMillis,
-                                strings = strings,
-                                departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                selectedTeacher = null,
-                                onClearTeacherView = { vm.selectTeacher(null) },
-                                selectedDepartmentName = selectedDept?.nameEn,
-                                routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
-                            )
+                                    AppTab.ROUTINE -> RoutineScreen(
+                                        routineState = routineState,
+                                        nowMillis = nowMillis,
+                                        strings = strings,
+                                        departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                        selectedTeacher = null,
+                                        onClearTeacherView = { vm.selectTeacher(null) },
+                                        selectedDepartmentName = selectedDept?.nameEn,
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                    )
 
-                            AppTab.CALENDAR -> CalendarScreen(
-                                routineState = routineState,
-                                examsState = examsState,
-                                nowMillis = nowMillis,
-                                strings = strings,
-                                departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                selectedTeacher = null,
-                                onClearTeacherView = { vm.selectTeacher(null) },
-                                selectedDepartmentName = selectedDept?.nameEn,
-                                routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
-                            )
+                                    AppTab.CALENDAR -> CalendarScreen(
+                                        routineState = routineState,
+                                        examsState = examsState,
+                                        nowMillis = nowMillis,
+                                        strings = strings,
+                                        departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                        selectedTeacher = null,
+                                        onClearTeacherView = { vm.selectTeacher(null) },
+                                        selectedDepartmentName = selectedDept?.nameEn,
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                    )
 
-                            AppTab.EXAMS -> ExamsScreen(
-                                examsState = examsState,
-                                nowMillis = if (preferences.performanceMode == com.example.data.PerformanceMode.LITE) nowMillis else examTickMillis,
-                                performanceMode = preferences.performanceMode,
-                                strings = strings
-                            )
+                                    AppTab.EXAMS -> ExamsScreen(
+                                        examsState = examsState,
+                                        nowMillis = nowMillis,
+                                        performanceMode = preferences.performanceMode,
+                                        strings = strings
+                                    )
 
-                            AppTab.NOTICES -> NoticesScreen(
-                                noticesState = noticesState,
-                                strings = strings
-                            )
+                                    AppTab.NOTICES -> NoticesScreen(
+                                        noticesState = noticesState,
+                                        strings = strings
+                                    )
 
-                            AppTab.ADMIN -> if (isAdmin) {
-                                AdminScreen(
-                                    departmentsState = departmentsState,
-                                    teachersState = teachersState,
-                                    routineState = rawRoutineState,
-                                    examsState = rawExamsState,
-                                    noticesState = rawNoticesState,
-                                    initialDepartmentId = selectedDeptId,
-                                    isMutating = isMutating,
-                                    strings = strings,
-                                    onBack = { currentTab = AppTab.HOME },
-                                    onSeedDefaults = { vm.seedDefault2026Data() },
-                                    onSaveDepartment = { d, isCloud, done -> vm.saveDepartment(d, isCloud, done) },
-                                    onToggleDepartmentActive = { id, active -> vm.toggleDepartmentActive(id, active) },
-                                    onSetDepartmentRoutineReviewed = { d, reviewed, isCloud ->
-                                        vm.setDepartmentRoutineReviewed(d, reviewed, isCloud)
-                                    },
-                                    onUpdateDepartmentOrder = { id, order -> vm.updateDepartmentOrder(id, order) },
-                                    onDeleteDepartment = { id -> vm.deleteDepartment(id) },
-                                    onSaveTeacher = { t, isCloud, done -> vm.saveTeacher(t, isCloud, done) },
-                                    onDeleteTeacher = { id -> vm.deleteTeacher(id) },
-                                    onSaveRoutine = { e, isCloud, done -> vm.saveRoutine(e, isCloud, done) },
-                                    onDeleteRoutine = { id -> vm.deleteRoutine(id) },
-                                    onSaveSharedLpgRoutine = { e, existing, done ->
-                                        vm.saveSharedLpgRoutine(e, existing, done)
-                                    },
-                                    onDeleteSharedLpgRoutine = { ids -> vm.deleteSharedLpgRoutine(ids) },
-                                    onSetLpgDepartmentsRoutineReviewed = { depts, reviewed, cloudIds ->
-                                        vm.setLpgDepartmentsRoutineReviewed(depts, reviewed, cloudIds)
-                                    },
-                                    onSaveExam = { e, isCloud, done -> vm.saveExam(e, isCloud, done) },
-                                    onDeleteExam = { id -> vm.deleteExam(id) },
-                                    onSaveNotice = { e, isCloud, done -> vm.saveNotice(e, isCloud, done) },
-                                    onToggleNoticePin = { id, pin -> vm.toggleNoticePin(id, pin) },
-                                    onDeleteNotice = { id -> vm.deleteNotice(id) }
-                                )
-                            } else {
-                                HomeScreen(
-                                    routineState = routineState,
-                                    examsState = examsState,
-                                    nowMillis = nowMillis,
-                                    strings = strings,
-                                    notificationsEnabled = preferences.notificationsEnabled,
-                                    reminderResult = lastReminderResult,
-                                    onSetNotifications = { vm.setNotificationsEnabled(it) },
-                                    onOpenExams = { currentTab = AppTab.EXAMS },
-                                    onOpenRoutine = { currentTab = AppTab.ROUTINE },
-                                    departmentHasAnyRoutine = departmentHasAnyRoutine,
-                                    selectedTeacher = null,
-                                    onClearTeacherView = { vm.selectTeacher(null) },
-                                    selectedDepartmentName = selectedDept?.nameEn
-                                )
+                                    AppTab.ADMIN -> if (isAdmin) {
+                                        AdminScreen(
+                                            departmentsState = departmentsState,
+                                            teachersState = teachersState,
+                                            routineState = rawRoutineState,
+                                            examsState = rawExamsState,
+                                            noticesState = rawNoticesState,
+                                            initialDepartmentId = selectedDeptId,
+                                            isMutating = isMutating,
+                                            strings = strings,
+                                            onBack = { currentTab = AppTab.HOME },
+                                            onSeedDefaults = { vm.seedDefault2026Data() },
+                                            onSaveDepartment = { d, isCloud, done -> vm.saveDepartment(d, isCloud, done) },
+                                            onToggleDepartmentActive = { id, active -> vm.toggleDepartmentActive(id, active) },
+                                            onSetDepartmentRoutineReviewed = { d, reviewed, isCloud ->
+                                                vm.setDepartmentRoutineReviewed(d, reviewed, isCloud)
+                                            },
+                                            onUpdateDepartmentOrder = { id, order -> vm.updateDepartmentOrder(id, order) },
+                                            onDeleteDepartment = { id -> vm.deleteDepartment(id) },
+                                            onSaveTeacher = { t, isCloud, done -> vm.saveTeacher(t, isCloud, done) },
+                                            onDeleteTeacher = { id -> vm.deleteTeacher(id) },
+                                            onSaveRoutine = { e, isCloud, done -> vm.saveRoutine(e, isCloud, done) },
+                                            onDeleteRoutine = { id -> vm.deleteRoutine(id) },
+                                            onSaveSharedLpgRoutine = { e, existing, done ->
+                                                vm.saveSharedLpgRoutine(e, existing, done)
+                                            },
+                                            onDeleteSharedLpgRoutine = { ids -> vm.deleteSharedLpgRoutine(ids) },
+                                            onSetLpgDepartmentsRoutineReviewed = { depts, reviewed, cloudIds ->
+                                                vm.setLpgDepartmentsRoutineReviewed(depts, reviewed, cloudIds)
+                                            },
+                                            onSaveExam = { e, isCloud, done -> vm.saveExam(e, isCloud, done) },
+                                            onDeleteExam = { id -> vm.deleteExam(id) },
+                                            onSaveNotice = { e, isCloud, done -> vm.saveNotice(e, isCloud, done) },
+                                            onToggleNoticePin = { id, pin -> vm.toggleNoticePin(id, pin) },
+                                            onDeleteNotice = { id -> vm.deleteNotice(id) }
+                                        )
+                                    } else {
+                                        HomeScreen(
+                                            routineState = routineState,
+                                            examsState = examsState,
+                                            nowMillis = nowMillis,
+                                            strings = strings,
+                                            notificationsEnabled = preferences.notificationsEnabled,
+                                            reminderResult = lastReminderResult,
+                                            onSetNotifications = { vm.setNotificationsEnabled(it) },
+                                            onOpenExams = { currentTab = AppTab.EXAMS },
+                                            onOpenRoutine = { currentTab = AppTab.ROUTINE },
+                                            departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                            selectedTeacher = null,
+                                            onClearTeacherView = { vm.selectTeacher(null) },
+                                            selectedDepartmentName = selectedDept?.nameEn
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 }
                 if (!useRail && currentTab != AppTab.ADMIN && !isTeacherMode) {
-                    FloatingGlassBottomBar(
-                        items = navItems.map { dest ->
+                    val glassNavItems = remember(navItems, currentTab) {
+                        navItems.map { dest ->
                             FloatingGlassNavItem(
                                 route = dest.tab.route,
                                 label = dest.label,
@@ -1057,7 +1049,10 @@ private fun AuthenticatedAppShell(
                                 selected = currentTab == dest.tab,
                                 onClick = { currentTab = dest.tab }
                             )
-                        },
+                        }
+                    }
+                    FloatingGlassBottomBar(
+                        items = glassNavItems,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }

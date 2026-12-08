@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -31,7 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -41,6 +46,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.PerformanceMode
@@ -51,6 +60,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MetaIconText
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.frostedGlassSheen
+import com.example.ui.components.subtleCardEntrance
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveBg
@@ -72,7 +82,35 @@ fun ExamsScreen(
     performanceMode: PerformanceMode,
     strings: AppStrings
 ) {
+    val accent = LocalAccentGradient.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val listState = rememberLazyListState()
+    val useSecondTicker = performanceMode != PerformanceMode.LITE && !accent.isLiteMode
+    var sharedTickMillis by remember { mutableLongStateOf(nowMillis) }
+
+    // Single shared 1-second timer scoped strictly to ExamsScreen:
+    // - Automatically stops when navigating away from Exams tab (no leaked timers)
+    // - Pauses when app is backgrounded via repeatOnLifecycle(STARTED)
+    // - Skips UI ticks during active scroll/fling so scrolling stays silky smooth
+    LaunchedEffect(lifecycleOwner, useSecondTicker) {
+        if (!useSecondTicker) {
+            sharedTickMillis = nowMillis
+            return@LaunchedEffect
+        }
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!listState.isScrollInProgress) {
+                    sharedTickMillis = System.currentTimeMillis()
+                }
+                delay(1_000L)
+            }
+        }
+    }
+
+    val effectiveNowMillis = if (useSecondTicker) sharedTickMillis else nowMillis
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("exams_screen"),
@@ -156,13 +194,21 @@ fun ExamsScreen(
                     }
                 } else {
                     itemsIndexed(exams, key = { _, e -> e.id }, contentType = { _, _ -> "exam_card" }) { idx, exam ->
-                        ExamCard(
-                            index = idx + 1,
-                            exam = exam,
-                            nowMillis = nowMillis,
-                            showSeconds = performanceMode != PerformanceMode.LITE,
-                            strings = strings
-                        )
+                        Box(
+                            modifier = Modifier.subtleCardEntrance(
+                                reduceMotion = accent.reduceMotion,
+                                enabled = idx < 4,
+                                delayMs = idx * 25
+                            )
+                        ) {
+                            ExamCard(
+                                index = idx + 1,
+                                exam = exam,
+                                nowMillis = effectiveNowMillis,
+                                showSeconds = useSecondTicker,
+                                strings = strings
+                            )
+                        }
                     }
                 }
             }

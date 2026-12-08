@@ -7,13 +7,19 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -174,6 +180,7 @@ fun RgsiPatternBackground(
     val accent = LocalAccentGradient.current
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
+    val reduceMotion = accent.reduceMotion
     val bgDrawableRes = if (isDark) R.drawable.bg_dark_waves else R.drawable.bg_light_geo
     val veilColor = if (isDark) {
         Color(0xFF030829).copy(alpha = 0.14f)
@@ -181,41 +188,125 @@ fun RgsiPatternBackground(
         Color.White.copy(alpha = 0.16f)
     }
     val orbColor = if (isDark) {
-        Color(0xFF2563EB).copy(alpha = 0.13f)
+        Color(0xFF2563EB).copy(alpha = 0.14f)
     } else {
-        Color.White.copy(alpha = 0.20f)
+        Color.White.copy(alpha = 0.22f)
     }
 
-    Box(
-        modifier = modifier,
-        contentAlignment = contentAlignment
-    ) {
-        Image(
-            painter = painterResource(id = bgDrawableRes),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val glowCenter = Offset(size.width * 0.80f, size.height * 0.18f)
-                    val glowRadius = size.minDimension * 0.58f
-                    val glowBrush = if (!isLite) {
-                        Brush.radialGradient(
-                            colors = listOf(orbColor, Color.Transparent),
-                            center = glowCenter,
-                            radius = glowRadius
-                        )
-                    } else null
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(color = veilColor)
-                        if (glowBrush != null) {
-                            drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
+    val ambientState = remember { AmbientMotionState() }
+    val nestedScrollConn = remember(ambientState) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): Offset {
+                if (available.x != 0f || available.y != 0f) {
+                    ambientState.markScrollActive()
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (available.x != 0f || available.y != 0f) {
+                    ambientState.markScrollActive()
+                }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+
+    // Automatically resume ambient motion 240ms after the last scroll event settles
+    androidx.compose.runtime.LaunchedEffect(ambientState.isScrolling, ambientState.lastScrollEventMillis) {
+        if (ambientState.isScrolling) {
+            kotlinx.coroutines.delay(240L)
+            ambientState.markScrollIdle()
+        }
+    }
+
+    // Ultra-light, slow (18s) ambient glow drift driven strictly in GPU graphicsLayer phase:
+    // - Paused in background via repeatOnLifecycle(STARTED)
+    // - Paused immediately while scrolling/flinging
+    // - Disabled in Lite mode / system reduced-motion
+    // - Auto-throttled if repeated slow frames (>42ms) indicate device lag
+    val driftPhase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val shouldAnimateAmbient = !isLite && !reduceMotion && !ambientState.isScrolling && !ambientState.isThrottledForJank
+    androidx.compose.runtime.LaunchedEffect(lifecycleOwner, shouldAnimateAmbient) {
+        if (!shouldAnimateAmbient) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            var lastFrameNs = 0L
+            var consecutiveSlowFrames = 0
+            val cycleSeconds = 18f
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { frameNs ->
+                    if (lastFrameNs != 0L) {
+                        val dtMs = (frameNs - lastFrameNs) / 1_000_000f
+                        if (dtMs in 42f..500f) {
+                            consecutiveSlowFrames++
+                            if (consecutiveSlowFrames >= 6) {
+                                ambientState.throttleAmbientForSession()
+                            }
+                        } else if (dtMs < 32f) {
+                            consecutiveSlowFrames = 0
+                        }
+                        val dtSec = (dtMs / 1000f).coerceIn(0f, 0.05f)
+                        driftPhase.floatValue = (driftPhase.floatValue + dtSec / cycleSeconds) % 1f
+                    }
+                    lastFrameNs = frameNs
+                }
+            }
+        }
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalAmbientMotionState provides ambientState) {
+        Box(
+            modifier = modifier.then(
+                if (isLite || reduceMotion) Modifier
+                else Modifier.nestedScroll(nestedScrollConn)
+            ),
+            contentAlignment = contentAlignment
+        ) {
+            // Static cached wallpaper + subtle veil (zero per-frame re-decode)
+            Image(
+                painter = painterResource(id = bgDrawableRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(color = veilColor)
                         }
                     }
-                }
-        )
-        content()
+            )
+            // Separate lightweight GPU-composited radial glow layer (transform + opacity only)
+            if (!isLite) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val angle = driftPhase.floatValue * (Math.PI * 2.0)
+                            translationX = (kotlin.math.sin(angle) * 18f).toFloat()
+                            translationY = (kotlin.math.cos(angle) * 14f).toFloat()
+                            alpha = 0.86f + (0.14f * kotlin.math.sin(angle).toFloat())
+                        }
+                        .drawWithCache {
+                            val glowCenter = Offset(size.width * 0.80f, size.height * 0.18f)
+                            val glowRadius = size.minDimension * 0.58f
+                            val glowBrush = Brush.radialGradient(
+                                colors = listOf(orbColor, Color.Transparent),
+                                center = glowCenter,
+                                radius = glowRadius
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
+                            }
+                        }
+                )
+            }
+            content()
+        }
     }
 }
 
@@ -351,15 +442,21 @@ fun RoutinePeriodCard(
         BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
     }
 
+    val cardInteraction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("routine_card_${entry.id}")
             .then(
                 if (entry.isCombined) {
-                    Modifier.clickable { expanded = !expanded }
+                    Modifier
+                        .pressScaleFeedback(cardInteraction, accent.reduceMotion, pressedScale = 0.982f)
+                        .clickable(
+                            interactionSource = cardInteraction,
+                            indication = androidx.compose.material3.ripple()
+                        ) { expanded = !expanded }
                 } else Modifier
-            ),
+            )
+            .testTag("routine_card_${entry.id}"),
         shape = FrostedCardShape,
         color = cardFill,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -546,7 +643,7 @@ fun RoutinePeriodCard(
 
             // Combined 45-min slot breakdown
             if (entry.isCombined && subSlots.isNotEmpty()) {
-                if (accent.isLiteMode) {
+                if (accent.reduceMotion) {
                     if (expanded) {
                         SubPeriodBreakdownChips(subSlots, subjectColor, strings)
                     }
@@ -1044,18 +1141,30 @@ fun FloatingGlassBottomBar(
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 items.forEach { item ->
+                    val reduceMotion = accent.reduceMotion
+                    val tabInteraction = remember(item.route) { MutableInteractionSource() }
                     val targetContentColor = if (item.selected) {
                         primary
                     } else {
                         onSurface.copy(alpha = if (isDark) 0.78f else 0.72f)
                     }
-                    val contentColor = if (isLite) {
+                    val contentColor = if (reduceMotion) {
                         targetContentColor
                     } else {
                         animateColorAsState(
                             targetValue = targetContentColor,
-                            animationSpec = tween(durationMillis = 160),
+                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
                             label = "nav_item_color"
+                        ).value
+                    }
+                    // Use GPU scale instead of changing layout dp size to avoid relayout on tab switch
+                    val iconScale = if (reduceMotion) {
+                        if (item.selected) 1.06f else 1f
+                    } else {
+                        animateFloatAsState(
+                            targetValue = if (item.selected) 1.08f else 1f,
+                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                            label = "nav_icon_scale"
                         ).value
                     }
                     val lensBg = if (item.selected) {
@@ -1072,6 +1181,7 @@ fun FloatingGlassBottomBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .pressScaleFeedback(tabInteraction, reduceMotion, pressedScale = 0.94f)
                             .clip(lensShape)
                             .then(
                                 if (item.selected) {
@@ -1098,7 +1208,11 @@ fun FloatingGlassBottomBar(
                                         .border(1.dp, lensRimBrush, lensShape)
                                 } else Modifier
                             )
-                            .clickable(onClick = item.onClick)
+                            .clickable(
+                                interactionSource = tabInteraction,
+                                indication = androidx.compose.material3.ripple(),
+                                onClick = item.onClick
+                            )
                             .testTag("nav_tab_${item.route}"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1111,7 +1225,12 @@ fun FloatingGlassBottomBar(
                                 imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(if (item.selected) 23.dp else 21.dp)
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
@@ -1307,11 +1426,18 @@ fun FloatingGlassTopBar(
                     }
                 }
 
+                val langInteraction = remember { MutableInteractionSource() }
+                val settingsInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(width = 48.dp, height = 48.dp)
+                        .pressScaleFeedback(langInteraction, accent.reduceMotion, pressedScale = 0.93f)
                         .clip(CircleShape)
-                        .clickable(onClick = onToggleLanguage)
+                        .clickable(
+                            interactionSource = langInteraction,
+                            indication = androidx.compose.material3.ripple(bounded = true),
+                            onClick = onToggleLanguage
+                        )
                         .testTag("topbar_language_toggle"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1332,7 +1458,10 @@ fun FloatingGlassTopBar(
 
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.testTag("topbar_settings_button")
+                    interactionSource = settingsInteraction,
+                    modifier = Modifier
+                        .pressScaleFeedback(settingsInteraction, accent.reduceMotion, pressedScale = 0.92f)
+                        .testTag("topbar_settings_button")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,

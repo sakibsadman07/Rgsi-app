@@ -7,28 +7,39 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.DefaultScheduleData
 import com.example.data.PerformanceMode
 import com.example.data.ThemeMode
 import com.example.data.UserPreferences
 import com.example.data.parseHexColor
+import com.example.ui.components.isLowRamAndroidDevice
+import com.example.ui.components.isSystemReducedMotion
 
 @Immutable
 data class AccentGradient(
     val start: Color,
     val end: Color,
     val isLiteMode: Boolean,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val reduceMotion: Boolean = isLiteMode
 )
 
 val LocalAccentGradient = staticCompositionLocalOf {
@@ -36,7 +47,8 @@ val LocalAccentGradient = staticCompositionLocalOf {
         start = Color(0xFF0F766E),
         end = Color(0xFF0284C7),
         isLiteMode = false,
-        isDark = false
+        isDark = false,
+        reduceMotion = false
     )
 }
 
@@ -145,13 +157,32 @@ fun RgsiAppTheme(
         scheme
     }
 
-    val isLiteMode = preferences.performanceMode == PerformanceMode.LITE
-    val accentGradient = remember(basePrimary, baseSecondary, isLiteMode, isDark) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isLowRam = remember(context) { isLowRamAndroidDevice(context) }
+    var systemReducedMotion by remember(context) {
+        mutableStateOf(isSystemReducedMotion(context))
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                systemReducedMotion = isSystemReducedMotion(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val isLiteMode = preferences.performanceMode == PerformanceMode.LITE ||
+        (preferences.performanceMode == PerformanceMode.AUTO && isLowRam)
+    val reduceMotion = isLiteMode || systemReducedMotion
+    val accentGradient = remember(basePrimary, baseSecondary, isLiteMode, isDark, reduceMotion) {
         AccentGradient(
             start = basePrimary,
             end = baseSecondary,
             isLiteMode = isLiteMode,
-            isDark = isDark
+            isDark = isDark,
+            reduceMotion = reduceMotion
         )
     }
 

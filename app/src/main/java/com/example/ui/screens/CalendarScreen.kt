@@ -43,7 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -408,11 +408,14 @@ fun CalendarScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .frostedGlassSheen(isDark, accent.isLiteMode)
-                            .drawBehind {
-                                drawRect(
-                                    color = color,
-                                    size = Size(6.dp.toPx(), size.height)
-                                )
+                            .drawWithCache {
+                                val stripeSize = Size(6.dp.toPx(), size.height)
+                                onDrawBehind {
+                                    drawRect(
+                                        color = color,
+                                        size = stripeSize
+                                    )
+                                }
                             }
                             .padding(start = 20.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
