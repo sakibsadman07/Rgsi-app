@@ -9,19 +9,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
+import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
@@ -39,9 +46,13 @@ import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.frostedGlassSheen
+import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
-import java.util.Calendar
 
 @Composable
 fun RoutineScreen(
@@ -49,11 +60,36 @@ fun RoutineScreen(
     nowMillis: Long,
     strings: AppStrings
 ) {
-    val todayDay = remember(nowMillis / 60_000L) {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-        ClassDay.fromCalendarDay(cal.get(Calendar.DAY_OF_WEEK))
+    val allEntriesForRollover = remember(routineState) {
+        (routineState as? UiState.Success)?.data?.items
+            ?.takeIf { it.isNotEmpty() }
+            ?: DefaultScheduleData.routineEntries
     }
-    var selectedDay by remember { mutableStateOf(todayDay) }
+
+    val scheduleResolution = remember(nowMillis / 60_000L, allEntriesForRollover) {
+        LocaleUtils.resolveHomeSchedule(nowMillis, allEntriesForRollover)
+    }
+
+    val todayDay = scheduleResolution.todayDay
+    val autoTargetDay = scheduleResolution.targetDay ?: todayDay
+    val isRolledOver = !scheduleResolution.isShowingToday && scheduleResolution.targetDay != null
+
+    var userPickedDay by remember { mutableStateOf(false) }
+    var selectedDay by remember { mutableStateOf(autoTargetDay) }
+    val chipRowState = rememberLazyListState()
+
+    // Keep automatically synced to next class day after 1:15 PM or weekend unless user manually picks a day
+    LaunchedEffect(autoTargetDay, userPickedDay) {
+        if (!userPickedDay) {
+            selectedDay = autoTargetDay
+        }
+    }
+
+    // Smoothly bring the initial/selected day chip into view
+    LaunchedEffect(selectedDay) {
+        val idx = ClassDay.entries.indexOf(selectedDay).coerceAtLeast(0)
+        chipRowState.animateScrollToItem((idx - 1).coerceAtLeast(0))
+    }
 
     Column(
         modifier = Modifier
@@ -62,6 +98,7 @@ fun RoutineScreen(
     ) {
         // Horizontal Sunday–Saturday selector pills
         LazyRow(
+            state = chipRowState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -71,7 +108,10 @@ fun RoutineScreen(
                 val isToday = day == todayDay
                 FilterChip(
                     selected = isSelected,
-                    onClick = { selectedDay = day },
+                    onClick = {
+                        selectedDay = day
+                        userPickedDay = (day != autoTargetDay)
+                    },
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -86,9 +126,9 @@ fun RoutineScreen(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = frostedCardFill(LocalAccentGradient.current.isDark, LocalAccentGradient.current.isLiteMode),
                         labelColor = MaterialTheme.colorScheme.onSurface,
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -96,7 +136,7 @@ fun RoutineScreen(
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        borderColor = frostedGlassBorder(LocalAccentGradient.current.isDark, LocalAccentGradient.current.isLiteMode),
                         selectedBorderColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier.testTag("routine_day_chip_${day.key.lowercase()}")
@@ -109,26 +149,112 @@ fun RoutineScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Subtle rollover notice when automatically showing next working day after 1:15 PM or weekend
+            if (isRolledOver && selectedDay == autoTargetDay) {
+                item(key = "rollover_notice") {
+                    val accent = LocalAccentGradient.current
+                    Surface(
+                        shape = FrostedCardShape,
+                        color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = if (todayDay.isWeekend) {
+                                        strings.weekendShowingNextNotice
+                                    } else {
+                                        strings.afterLastClassNotice
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (scheduleResolution.todayFinished) {
+                                TextButton(
+                                    onClick = {
+                                        selectedDay = todayDay
+                                        userPickedDay = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    modifier = Modifier.testTag("routine_view_today_finished")
+                                ) {
+                                    Text(
+                                        text = strings.viewTodayFinished,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "day_header") {
+                val contextBadge = when {
+                    selectedDay == todayDay -> strings.todayLabel
+                    isRolledOver && selectedDay == autoTargetDay && scheduleResolution.isTomorrow -> strings.tomorrowLabel
+                    isRolledOver && selectedDay == autoTargetDay -> strings.nextClassDayLabel
+                    else -> null
+                }
+                val accent = LocalAccentGradient.current
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    shape = FrostedCardShape,
+                    color = frostedCardFill(accent.isDark, accent.isLiteMode),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = LocaleUtils.dayName(selectedDay, strings.lang),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = LocaleUtils.dayName(selectedDay, strings.lang),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (contextBadge != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = contextBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = if (selectedDay.isWeekend) {
                                 strings.noClassesLabel
@@ -184,7 +310,7 @@ fun RoutineScreen(
                             )
                         }
                     } else {
-                        items(entries, key = { it.id }) { entry ->
+                        items(entries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                             val isViewingToday = selectedDay == todayDay
                             val liveStatus = if (isViewingToday) {
                                 LocaleUtils.computeClassStatus(entry, nowMillis)

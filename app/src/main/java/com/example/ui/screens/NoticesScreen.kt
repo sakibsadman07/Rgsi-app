@@ -38,6 +38,11 @@ import com.example.data.UiState
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.frostedGlassSheen
+import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -107,21 +112,23 @@ private fun NoticeCard(
     notice: NoticeEntry,
     strings: AppStrings
 ) {
+    val accent = LocalAccentGradient.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("notice_card_${notice.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode),
         border = BorderStroke(
-            if (notice.pinned) 1.5.dp else 1.dp,
-            if (notice.pinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.outlineVariant
+            if (notice.pinned) 1.5.dp else 1.1.dp,
+            if (notice.pinned) frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary)
+            else frostedGlassBorder(accent.isDark, accent.isLiteMode)
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

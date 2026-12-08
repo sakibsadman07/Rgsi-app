@@ -117,7 +117,8 @@ data class UserPreferences(
     val performanceMode: PerformanceMode = PerformanceMode.AUTO,
     val swatchIndex: Int = 0,
     val customColorHex: String? = null,
-    val notificationsEnabled: Boolean = false
+    val notificationsEnabled: Boolean = false,
+    val uiScale: Float = 1.0f
 )
 
 @Keep

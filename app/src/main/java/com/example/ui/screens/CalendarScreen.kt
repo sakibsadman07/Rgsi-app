@@ -58,7 +58,11 @@ import com.example.data.UiState
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
+import com.example.ui.components.frostedGlassSheen
+import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorder
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
 import com.example.ui.theme.subjectCardBorder
@@ -123,15 +127,17 @@ fun CalendarScreen(
     ) {
         // Month Calendar Card
         item(key = "calendar_card") {
+            val accent = LocalAccentGradient.current
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                shape = FrostedCardShape,
+                color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
+                border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -319,37 +325,54 @@ fun CalendarScreen(
 
         // Selected Date Heading
         item(key = "selected_header") {
-            Text(
-                text = LocaleUtils.formatIsoDate(selectedIso, strings.lang, includeDay = true),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            val accent = LocalAccentGradient.current
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = frostedCardFill(accent.isDark, accent.isLiteMode),
+                border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+            ) {
+                Text(
+                    text = LocaleUtils.formatIsoDate(selectedIso, strings.lang, includeDay = true),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
         }
 
         // Exams on selected date
         if (selectedExams.isNotEmpty()) {
             item(key = "exams_sub") {
-                Text(
-                    text = strings.examsOnDay,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                val accent = LocalAccentGradient.current
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = frostedCardFill(accent.isDark, accent.isLiteMode)
+                ) {
+                    Text(
+                        text = strings.examsOnDay,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
             }
             items(selectedExams, key = { "cal_exam_${it.id}" }, contentType = { "cal_exam_card" }) { exam ->
-                val isDark = LocalAccentGradient.current.isDark
+                val accent = LocalAccentGradient.current
+                val isDark = accent.isDark
                 val color = DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    shape = FrostedCardShape,
+                    color = frostedCardFill(isDark, accent.isLiteMode),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, subjectCardBorder(color, isDark, MaterialTheme.colorScheme.outlineVariant))
+                    border = BorderStroke(1.1.dp, frostedGlassBorder(isDark, accent.isLiteMode, color))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .frostedGlassSheen(isDark, accent.isLiteMode)
                             .drawBehind {
                                 drawRect(
                                     color = color,

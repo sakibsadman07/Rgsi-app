@@ -82,6 +82,7 @@ import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
 import com.example.data.parseHexColor
+import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
@@ -91,11 +92,34 @@ import com.example.ui.theme.StatusWarnBg
 import com.example.ui.theme.StatusWarnBgDark
 import com.example.ui.theme.StatusWarnFg
 import com.example.ui.theme.StatusWarnFgDark
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorder
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
 import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
+
+/**
+ * Lightweight cached diagonal specular sheen that gives cards an authentic
+ * rounded-rectangle frosted glass highlight with zero per-frame allocations.
+ */
+fun Modifier.frostedGlassSheen(isDark: Boolean, isLiteMode: Boolean): Modifier {
+    if (isLiteMode) return this
+    val topHighlight = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.34f)
+    val midHighlight = if (isDark) Color.White.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.08f)
+    val bottomTint = if (isDark) Color(0xFF0A1A3E).copy(alpha = 0.10f) else Color(0xFFDCEEFF).copy(alpha = 0.14f)
+    return this.drawWithCache {
+        val brush = Brush.linearGradient(
+            colors = listOf(topHighlight, midHighlight, bottomTint),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+        onDrawBehind {
+            drawRect(brush = brush)
+        }
+    }
+}
 
 /**
  * Displays the exact uploaded RGSI INSIDER institute emblem without stretching,
@@ -151,13 +175,12 @@ fun RgsiLogoBadge(
 }
 
 /**
- * Ultra-lightweight theme background optimized for low-end Android devices:
- * - Static subtle diagonal gradient & faint surveying contour arcs are cached via `drawWithCache`
- *   (ZERO per-frame shader allocations).
- * - At most ONE slow background animation, read strictly inside `graphicsLayer`
- *   (`translationX`/`translationY`/`alpha` only — zero recompositions & zero layout shifts).
- * - Automatically disabled in Lite mode, when system reduced-motion is enabled
- *   (`ANIMATOR_DURATION_SCALE == 0`), or on low-RAM Android devices.
+ * Theme-aware visual wallpaper background using the optimized bundled light & dark artwork:
+ * - Dark theme: deep midnight navy with layered cobalt corner waves (`bg_dark_waves`).
+ * - Light theme: sky-blue geometric vertical capsules & floating rings (`bg_light_geo`).
+ * - Soft atmospheric veil guarantees high readability for frosted glass cards on top.
+ * - At most ONE ultra-light GPU-only specular drift (`transform` + `opacity` only),
+ *   automatically disabled in Lite mode, system reduced-motion, or low-RAM Android devices.
  */
 @Composable
 fun RgsiPatternBackground(
@@ -169,6 +192,7 @@ fun RgsiPatternBackground(
     val accent = LocalAccentGradient.current
     val baseBg = MaterialTheme.colorScheme.background
     val isDark = accent.isDark
+    val bgDrawableRes = if (isDark) R.drawable.bg_dark_waves else R.drawable.bg_light_geo
 
     val disableMotionForDevice = remember(context) {
         val reducedMotion = try {
@@ -185,66 +209,37 @@ fun RgsiPatternBackground(
         reducedMotion || isLowRam
     }
 
-    if (accent.isLiteMode) {
-        Box(
-            modifier = modifier.background(baseBg),
-            contentAlignment = contentAlignment,
-            content = content
-        )
-        return
-    }
-
-    val topTint = accent.start.copy(alpha = if (isDark) 0.13f else 0.08f)
-    val bottomTint = accent.end.copy(alpha = if (isDark) 0.10f else 0.06f)
-    val lineColor = accent.start.copy(alpha = if (isDark) 0.075f else 0.055f)
-    val orbColor = accent.start.copy(alpha = if (isDark) 0.16f else 0.10f)
-    val staticOrbColor = accent.end.copy(alpha = if (isDark) 0.11f else 0.07f)
-
     Box(
-        modifier = modifier
-            .background(baseBg)
-            .drawWithCache {
-                // Pre-compute gradient brushes ONCE per size/theme change
-                val ambientBrush = Brush.linearGradient(
-                    colors = listOf(topTint, Color.Transparent, bottomTint),
-                    start = Offset.Zero,
-                    end = Offset(size.width, size.height)
-                )
-                val staticOrbCenter = Offset(size.width * 0.14f, size.height * 0.84f)
-                val staticOrbRadius = size.minDimension * 0.62f
-                val staticOrbBrush = Brush.radialGradient(
-                    colors = listOf(staticOrbColor, Color.Transparent),
-                    center = staticOrbCenter,
-                    radius = staticOrbRadius
-                )
-                val trCenter = Offset(size.width * 0.94f, size.height * 0.08f)
-                val ringStroke = Stroke(width = 1.dp.toPx())
-                val radii = floatArrayOf(
-                    size.minDimension * 0.24f,
-                    size.minDimension * 0.38f,
-                    size.minDimension * 0.52f
-                )
-                onDrawBehind {
-                    drawRect(brush = ambientBrush)
-                    drawCircle(
-                        brush = staticOrbBrush,
-                        radius = staticOrbRadius,
-                        center = staticOrbCenter
-                    )
-                    for (r in radii) {
-                        drawCircle(
-                            color = lineColor,
-                            radius = r,
-                            center = trCenter,
-                            style = ringStroke
-                        )
-                    }
-                }
-            },
+        modifier = modifier.background(baseBg),
         contentAlignment = contentAlignment
     ) {
-        // Single lightweight GPU-only ambient drift (transform + opacity only, 0 recompositions/frame)
-        if (!disableMotionForDevice) {
+        Image(
+            painter = painterResource(id = bgDrawableRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle contrast veil so the artwork shines cleanly beneath frosted glass cards
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    if (isDark) {
+                        Color(0xFF030829).copy(alpha = 0.14f)
+                    } else {
+                        Color.White.copy(alpha = 0.16f)
+                    }
+                )
+        )
+
+        // Single lightweight GPU-only ambient glow (transform + opacity only, 0 recompositions/frame)
+        if (!accent.isLiteMode && !disableMotionForDevice) {
+            val orbColor = if (isDark) {
+                Color(0xFF2563EB).copy(alpha = 0.14f)
+            } else {
+                Color.White.copy(alpha = 0.22f)
+            }
             val transition = rememberInfiniteTransition(label = "rgsi_bg_single")
             val progressState = transition.animateFloat(
                 initialValue = 0f,
@@ -260,13 +255,13 @@ fun RgsiPatternBackground(
                     .fillMaxSize()
                     .graphicsLayer {
                         val p = progressState.value
-                        translationX = (p - 0.5f) * 36.dp.toPx()
-                        translationY = (0.5f - p) * 28.dp.toPx()
-                        alpha = 0.78f + (p * 0.22f)
+                        translationX = (p - 0.5f) * 32.dp.toPx()
+                        translationY = (0.5f - p) * 24.dp.toPx()
+                        alpha = 0.75f + (p * 0.25f)
                     }
                     .drawWithCache {
-                        val center = Offset(size.width * 0.82f, size.height * 0.16f)
-                        val radius = size.minDimension * 0.64f
+                        val center = Offset(size.width * 0.80f, size.height * 0.18f)
+                        val radius = size.minDimension * 0.58f
                         val brush = Brush.radialGradient(
                             colors = listOf(orbColor, Color.Transparent),
                             center = center,
@@ -312,13 +307,14 @@ fun RoutinePeriodCard(
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("free_period_card_${entry.id}"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            shape = FrostedCardShape,
+            color = frostedCardFill(accent.isDark, accent.isLiteMode),
+            border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -374,9 +370,9 @@ fun RoutinePeriodCard(
     }
 
     val borderColor = if (status == ClassStatus.LIVE) {
-        if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.78f) else StatusLiveFg.copy(alpha = 0.65f)
+        if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.82f) else StatusLiveFg.copy(alpha = 0.72f)
     } else {
-        subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
+        frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
     }
     val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
     val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
@@ -390,16 +386,17 @@ fun RoutinePeriodCard(
                     Modifier.clickable { expanded = !expanded }
                 } else Modifier
             ),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (accent.isLiteMode || accent.isDark) 0.dp else 1.5.dp,
-        border = BorderStroke(if (status == ClassStatus.LIVE) 1.5.dp else 1.dp, borderColor)
+        shadowElevation = 0.dp,
+        border = BorderStroke(if (status == ClassStatus.LIVE) 1.5.dp else 1.1.dp, borderColor)
     ) {
-        // Draw 6.dp left subject-color accent stripe in DrawScope to avoid IntrinsicSize.Min double-measure
+        // Draw frosted glass specular sheen + 6.dp left subject-color accent stripe in DrawScope
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .drawBehind {
                     drawRect(
                         color = subjectColor,
@@ -774,8 +771,9 @@ fun SyncStatusBanner(
         modifier = modifier
             .fillMaxWidth()
             .testTag("sync_status_banner"),
-        shape = RoundedCornerShape(12.dp),
-        color = bg
+        shape = RoundedCornerShape(14.dp),
+        color = bg.copy(alpha = if (isDark) 0.82f else 0.90f),
+        border = BorderStroke(0.9.dp, frostedGlassBorder(isDark, LocalAccentGradient.current.isLiteMode))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -804,15 +802,17 @@ fun EmptyStateCard(
     icon: ImageVector = Icons.Outlined.EventBusy,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAccentGradient.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode),
+        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -851,29 +851,36 @@ fun CreditFooter(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val accent = LocalAccentGradient.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = strings.createdBy,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            textDecoration = TextDecoration.Underline,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DefaultScheduleData.CREDIT_URL))
-                        context.startActivity(intent)
-                    } catch (_: Exception) {
-                        // Safe no-op if no browser is installed
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = false),
+            border = BorderStroke(0.8.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+        ) {
+            Text(
+                text = strings.createdBy,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DefaultScheduleData.CREDIT_URL))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            // Safe no-op if no browser is installed
+                        }
                     }
-                }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .testTag("credit_link")
-        )
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .testTag("credit_link")
+            )
+        }
     }
 }

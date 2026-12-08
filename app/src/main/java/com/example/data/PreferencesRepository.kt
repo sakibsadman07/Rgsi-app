@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -29,6 +30,7 @@ class PreferencesRepository(private val context: Context) {
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val NOTIFIED_CLASS_KEYS = stringSetPreferencesKey("notified_class_keys")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val UI_SCALE = floatPreferencesKey("ui_scale")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.rgsiPrefsDataStore.data.map { prefs ->
@@ -41,7 +43,8 @@ class PreferencesRepository(private val context: Context) {
                 DefaultScheduleData.presetSwatches.lastIndex
             ),
             customColorHex = prefs[Keys.CUSTOM_COLOR_HEX]?.takeIf { it.isNotBlank() },
-            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
+            uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
         )
     }
 
@@ -100,7 +103,17 @@ class PreferencesRepository(private val context: Context) {
         return nowMillis - last >= minIntervalMs
     }
 
+    suspend fun setUiScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
+        context.rgsiPrefsDataStore.edit { it[Keys.UI_SCALE] = clamped }
+    }
+
     suspend fun recordUpdateCheck(nowMillis: Long) {
         context.rgsiPrefsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = nowMillis }
+    }
+
+    companion object {
+        const val MIN_UI_SCALE = 0.80f
+        const val MAX_UI_SCALE = 1.25f
     }
 }

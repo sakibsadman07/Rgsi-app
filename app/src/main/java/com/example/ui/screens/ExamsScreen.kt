@@ -49,11 +49,15 @@ import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MetaIconText
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.frostedGlassSheen
+import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorder
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
 import com.example.ui.theme.subjectCardBorder
@@ -188,19 +192,20 @@ private fun ExamCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("exam_card_${exam.subjectCode}"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (accent.isLiteMode || accent.isDark) 0.dp else 1.5.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
-            1.dp,
-            subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
+            1.1.dp,
+            frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
         )
     ) {
         val stripeColor = if (countdown.isCompleted) subjectColor.copy(alpha = 0.45f) else subjectColor
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .drawBehind {
                     drawRect(
                         color = stripeColor,

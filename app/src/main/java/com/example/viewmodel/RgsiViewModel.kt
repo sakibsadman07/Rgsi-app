@@ -173,6 +173,10 @@ class RgsiViewModel(
         viewModelScope.launch { prefsRepo.setPerformanceMode(mode) }
     }
 
+    fun setUiScale(scale: Float) {
+        viewModelScope.launch { prefsRepo.setUiScale(scale) }
+    }
+
     fun setSwatchIndex(index: Int) {
         viewModelScope.launch { prefsRepo.setSwatchIndex(index) }
     }

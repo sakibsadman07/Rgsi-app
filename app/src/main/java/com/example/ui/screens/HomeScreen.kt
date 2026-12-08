@@ -87,7 +87,11 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.frostedGlassSheen
+import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorder
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
 import com.example.ui.theme.subjectCardBorder
@@ -242,14 +246,15 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_update_banner"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = FrostedCardShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (accent.isLiteMode) 1f else 0.90f),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                    border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -539,13 +544,14 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clickable { onOpenExams() }
                             .testTag("home_next_exam_card"),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        shape = FrostedCardShape,
+                        color = frostedCardFill(accent.isDark, accent.isLiteMode),
+                        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, color))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -619,65 +625,78 @@ private fun RoutineSectionHeader(
     actionText: String,
     onAction: () -> Unit
 ) {
-    Column(
+    val accent = LocalAccentGradient.current
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        shape = RoundedCornerShape(16.dp),
+        color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = false),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
+                Text(
+                    text = actionText,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onAction() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
-            Text(
-                text = actionText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onAction() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.CalendarToday,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = dateLine,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarToday,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = dateLine,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -693,17 +712,19 @@ private fun RolloverNoticeCard(
     onToggleTodayFinished: () -> Unit,
     strings: AppStrings
 ) {
+    val accent = LocalAccentGradient.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_rollover_notice_card"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode),
+        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -828,24 +849,26 @@ private fun HomeClassEndNotificationCard(
         }
     }
 
+    val accent = LocalAccentGradient.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_notifications_card"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode),
         border = BorderStroke(
-            width = 1.dp,
+            width = 1.1.dp,
             color = if (notificationsEnabled) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary)
             } else {
-                MaterialTheme.colorScheme.outlineVariant
+                frostedGlassBorder(accent.isDark, accent.isLiteMode)
             }
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1030,18 +1053,19 @@ private fun SpotlightClassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_spotlight_card"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = FrostedCardShape,
+        color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (accent.isLiteMode || accent.isDark) 0.dp else 2.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
-            1.2.dp,
-            subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
+            1.25.dp,
+            frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
                 .drawBehind {
                     drawRect(
                         color = subjectColor,

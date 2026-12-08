@@ -39,9 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +59,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 import com.example.data.AppLanguage
 import com.example.data.DefaultScheduleData
 import com.example.data.PerformanceMode
@@ -79,6 +83,7 @@ fun SettingsSheet(
     onSetLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetPerformanceMode: (PerformanceMode) -> Unit,
+    onSetUiScale: (Float) -> Unit = {},
     onSelectSwatch: (Int) -> Unit,
     onApplyCustomColor: (String?) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
@@ -187,6 +192,103 @@ fun SettingsSheet(
                         modifier = Modifier.testTag("settings_theme_dark")
                     )
                 }
+            }
+
+            // Global Display & Text Size
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val scalePercent = (preferences.uiScale * 100f).roundToInt()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.displaySizeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "${LocaleUtils.num(scalePercent, strings.lang)}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (scalePercent != 100) {
+                            TextButton(
+                                onClick = { onSetUiScale(1.0f) },
+                                modifier = Modifier.testTag("settings_size_reset")
+                            ) {
+                                Text(strings.sizeReset, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "A",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = preferences.uiScale.coerceIn(0.80f, 1.25f),
+                        onValueChange = { raw ->
+                            val snapped = (raw * 20f).roundToInt() / 20f
+                            onSetUiScale(snapped.coerceIn(0.80f, 1.25f))
+                        },
+                        valueRange = 0.80f..1.25f,
+                        steps = 8,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_ui_scale_slider")
+                    )
+                    Text(
+                        text = "A",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val presets = listOf(
+                        Triple(0.85f, strings.sizeSmall, "small"),
+                        Triple(1.00f, strings.sizeNormal, "normal"),
+                        Triple(1.15f, strings.sizeLarge, "large"),
+                        Triple(1.25f, strings.sizeXLarge, "xlarge")
+                    )
+                    presets.forEach { (value, label, tag) ->
+                        val isSelected = kotlin.math.abs(preferences.uiScale - value) < 0.025f
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSetUiScale(value) },
+                            label = { Text(label) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("settings_size_$tag")
+                        )
+                    }
+                }
+                Text(
+                    text = strings.displaySizeHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // Performance Mode

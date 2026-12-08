@@ -11,7 +11,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.example.data.DefaultScheduleData
 import com.example.data.PerformanceMode
@@ -138,7 +140,17 @@ fun RgsiAppTheme(
         isDark = isDark
     )
 
-    CompositionLocalProvider(LocalAccentGradient provides accentGradient) {
+    val baseDensity = LocalDensity.current
+    val safeScale = preferences.uiScale.coerceIn(0.80f, 1.25f)
+    val scaledDensity = Density(
+        density = baseDensity.density * safeScale,
+        fontScale = baseDensity.fontScale
+    )
+
+    CompositionLocalProvider(
+        LocalAccentGradient provides accentGradient,
+        LocalDensity provides scaledDensity
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = buildAppTypography(preferences.language),
