@@ -85,6 +85,8 @@ import com.example.data.RgsiRepository
 import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.example.notifications.ReminderScheduleResult
+import com.example.ui.components.FloatingGlassBottomBar
+import com.example.ui.components.FloatingGlassNavItem
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RgsiPatternBackground
 import com.example.ui.components.SettingsSheet
@@ -458,53 +460,14 @@ private fun GuestAppShell(
                         }
                     }
                 )
-            },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        tonalElevation = 0.dp,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        navItems.forEach { dest ->
-                            val selected = currentTab == dest.tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = dest.tab },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = dest.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                modifier = Modifier.testTag("nav_tab_${dest.tab.route}")
-                            )
-                        }
-                    }
-                }
             }
         ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding())
+                ) {
                 if (useRail) {
                     NavigationRail(
                         modifier = Modifier.fillMaxHeight(),
@@ -578,6 +541,22 @@ private fun GuestAppShell(
                             )
                         }
                     }
+                }
+                }
+                if (!useRail) {
+                    FloatingGlassBottomBar(
+                        items = navItems.map { dest ->
+                            FloatingGlassNavItem(
+                                route = dest.tab.route,
+                                label = dest.label,
+                                selectedIcon = dest.selectedIcon,
+                                unselectedIcon = dest.unselectedIcon,
+                                selected = currentTab == dest.tab,
+                                onClick = { currentTab = dest.tab }
+                            )
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
             }
         }
@@ -661,6 +640,19 @@ private fun AuthenticatedAppShell(
     var showSettings by remember { mutableStateOf(false) }
     var examTickMillis by remember { mutableStateOf(nowMillis) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Pause background clock ticks and resync immediately from current device time on return
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> vm.setForegroundActive(true)
+                Lifecycle.Event.ON_STOP -> vm.setForegroundActive(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // 1-second timer runs ONLY while viewing Exams tab in foreground (never in Lite mode)
     LaunchedEffect(lifecycleOwner, currentTab, preferences.performanceMode) {
@@ -789,53 +781,14 @@ private fun AuthenticatedAppShell(
                         }
                     }
                 )
-            },
-            bottomBar = {
-                if (!useRail && currentTab != AppTab.ADMIN) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        tonalElevation = 0.dp,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        navItems.forEach { dest ->
-                            val selected = currentTab == dest.tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = dest.tab },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = dest.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                modifier = Modifier.testTag("nav_tab_${dest.tab.route}")
-                            )
-                        }
-                    }
-                }
             }
         ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding())
+                ) {
                 if (useRail && currentTab != AppTab.ADMIN) {
                     NavigationRail(
                         modifier = Modifier.fillMaxHeight(),
@@ -941,6 +894,22 @@ private fun AuthenticatedAppShell(
                             }
                         }
                     }
+                }
+                }
+                if (!useRail && currentTab != AppTab.ADMIN) {
+                    FloatingGlassBottomBar(
+                        items = navItems.map { dest ->
+                            FloatingGlassNavItem(
+                                route = dest.tab.route,
+                                label = dest.label,
+                                selectedIcon = dest.selectedIcon,
+                                unselectedIcon = dest.unselectedIcon,
+                                selected = currentTab == dest.tab,
+                                onClick = { currentTab = dest.tab }
+                            )
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
             }
         }

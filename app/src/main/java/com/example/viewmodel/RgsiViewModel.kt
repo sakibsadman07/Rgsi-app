@@ -123,24 +123,36 @@ class RgsiViewModel(
         }
     }
 
+    @Volatile
+    private var isForegroundActive: Boolean = true
+
+    fun setForegroundActive(active: Boolean) {
+        isForegroundActive = active
+        if (active) {
+            _nowMillis.value = System.currentTimeMillis()
+        }
+    }
+
     private fun startClockTicker() {
         viewModelScope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
-                _nowMillis.value = now
-                val currentMinute = now / 60_000L
-                if (currentMinute != lastCheckedMinute) {
-                    lastCheckedMinute = currentMinute
-                    if (preferences.value.notificationsEnabled) {
-                        val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
-                        if (routine.isNotEmpty()) {
-                            ClassReminderScheduler.notifyIfClassJustEndedInForeground(
-                                context = appContext,
-                                routine = routine,
-                                language = preferences.value.language,
-                                prefsRepo = prefsRepo,
-                                nowMillis = now
-                            )
+                if (isForegroundActive) {
+                    _nowMillis.value = now
+                    val currentMinute = now / 60_000L
+                    if (currentMinute != lastCheckedMinute) {
+                        lastCheckedMinute = currentMinute
+                        if (preferences.value.notificationsEnabled) {
+                            val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
+                            if (routine.isNotEmpty()) {
+                                ClassReminderScheduler.notifyIfClassJustEndedInForeground(
+                                    context = appContext,
+                                    routine = routine,
+                                    language = preferences.value.language,
+                                    prefsRepo = prefsRepo,
+                                    nowMillis = now
+                                )
+                            }
                         }
                     }
                 }

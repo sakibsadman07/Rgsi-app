@@ -639,7 +639,7 @@ fun SettingsSheet(
                 }
             }
 
-            CreditFooter(strings = strings)
+            CreditFooter(strings = strings, extraBottomPadding = 0.dp)
             Spacer(Modifier.height(16.dp))
         }
     }

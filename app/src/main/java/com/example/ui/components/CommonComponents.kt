@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +14,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,9 +30,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,6 +81,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.example.R
 import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
@@ -209,6 +216,9 @@ fun RgsiPatternBackground(
         reducedMotion || isLowRam
     }
 
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isInForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+
     Box(
         modifier = modifier.background(baseBg),
         contentAlignment = contentAlignment
@@ -233,8 +243,9 @@ fun RgsiPatternBackground(
                 )
         )
 
-        // Single lightweight GPU-only ambient glow (transform + opacity only, 0 recompositions/frame)
-        if (!accent.isLiteMode && !disableMotionForDevice) {
+        // Single lightweight GPU-only ambient glow (transform + opacity only, 0 recompositions/frame).
+        // Pauses automatically when app goes to background, in Lite mode, reduced-motion, or low-RAM devices.
+        if (isInForeground && !accent.isLiteMode && !disableMotionForDevice) {
             val orbColor = if (isDark) {
                 Color(0xFF2563EB).copy(alpha = 0.14f)
             } else {
@@ -848,14 +859,15 @@ fun EmptyStateCard(
 @Composable
 fun CreditFooter(
     strings: AppStrings,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    extraBottomPadding: Dp = 88.dp
 ) {
     val context = LocalContext.current
     val accent = LocalAccentGradient.current
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(top = 12.dp, bottom = 12.dp + extraBottomPadding),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -881,6 +893,233 @@ fun CreditFooter(
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .testTag("credit_link")
             )
+        }
+    }
+}
+
+data class FloatingGlassNavItem(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit
+)
+
+/**
+ * iPhone-inspired floating "Liquid Glass" (glass-on-glass) bottom navigation pill dock.
+ * Floats cleanly above the wallpaper and scrolled cards with a beveled specular rim
+ * and a nested luminous glass lens pill highlighting the active tab.
+ * Uses cached DrawScope gradients for smooth 60fps performance even on low-end phones.
+ */
+@Composable
+fun FloatingGlassBottomBar(
+    items: List<FloatingGlassNavItem>,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentGradient.current
+    val isDark = accent.isDark
+    val isLite = accent.isLiteMode
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val onSurface = MaterialTheme.colorScheme.onSurface
+
+    val dockShape = RoundedCornerShape(32.dp)
+    val lensShape = RoundedCornerShape(24.dp)
+
+    val dockFill = when {
+        isLite -> MaterialTheme.colorScheme.surface
+        isDark -> Color(0x8E091633)
+        else -> Color(0x96FFFFFF)
+    }
+
+    val outerRimBrush = remember(isDark, isLite) {
+        if (isLite) {
+            Brush.verticalGradient(
+                listOf(
+                    if (isDark) Color(0xFF2B4373) else Color(0xFFC5D8EC),
+                    if (isDark) Color(0xFF1F345C) else Color(0xFFC5D8EC)
+                )
+            )
+        } else if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.36f),
+                    Color.White.copy(alpha = 0.12f),
+                    Color(0xFF60A5FA).copy(alpha = 0.24f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.96f),
+                    Color.White.copy(alpha = 0.58f),
+                    Color(0xFFBAE6FD).copy(alpha = 0.72f)
+                )
+            )
+        }
+    }
+
+    val lensRimBrush = remember(isDark, isLite, primary) {
+        if (isLite) {
+            Brush.verticalGradient(listOf(primary.copy(alpha = 0.25f), primary.copy(alpha = 0.25f)))
+        } else if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.44f),
+                    primary.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.14f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.98f),
+                    Color.White.copy(alpha = 0.65f),
+                    primary.copy(alpha = 0.26f)
+                )
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .height(66.dp)
+                .testTag("floating_glass_bottom_bar"),
+            shape = dockShape,
+            color = dockFill,
+            shadowElevation = if (isLite) 2.dp else if (isDark) 8.dp else 12.dp,
+            border = BorderStroke(1.25.dp, outerRimBrush)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isLite) Modifier else Modifier.drawWithCache {
+                            val glassSheen = Brush.verticalGradient(
+                                colors = if (isDark) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.20f),
+                                        Color.White.copy(alpha = 0.04f),
+                                        Color(0xFF3B82F6).copy(alpha = 0.09f)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.62f),
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color(0xFFE0F2FE).copy(alpha = 0.30f)
+                                    )
+                                }
+                            )
+                            val rimLineColor = Color.White.copy(alpha = if (isDark) 0.28f else 0.78f)
+                            onDrawBehind {
+                                drawRect(brush = glassSheen)
+                                // Subtle upper specular reflection line inside the glass pill
+                                drawLine(
+                                    color = rimLineColor,
+                                    start = Offset(size.width * 0.08f, 1.5.dp.toPx()),
+                                    end = Offset(size.width * 0.92f, 1.5.dp.toPx()),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+                        }
+                    )
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                items.forEach { item ->
+                    val targetContentColor = if (item.selected) {
+                        primary
+                    } else {
+                        onSurface.copy(alpha = if (isDark) 0.78f else 0.72f)
+                    }
+                    val contentColor = if (isLite) {
+                        targetContentColor
+                    } else {
+                        animateColorAsState(
+                            targetValue = targetContentColor,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "nav_item_color"
+                        ).value
+                    }
+                    val lensBg = if (item.selected) {
+                        when {
+                            isLite -> primaryContainer
+                            isDark -> Color.White.copy(alpha = 0.18f)
+                            else -> Color.White.copy(alpha = 0.72f)
+                        }
+                    } else {
+                        Color.Transparent
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(lensShape)
+                            .then(
+                                if (item.selected) {
+                                    Modifier
+                                        .background(lensBg, lensShape)
+                                        .then(
+                                            if (isLite) Modifier else Modifier.drawWithCache {
+                                                val lensGlow = Brush.verticalGradient(
+                                                    colors = if (isDark) {
+                                                        listOf(
+                                                            Color.White.copy(alpha = 0.18f),
+                                                            primary.copy(alpha = 0.16f)
+                                                        )
+                                                    } else {
+                                                        listOf(
+                                                            Color.White.copy(alpha = 0.75f),
+                                                            primaryContainer.copy(alpha = 0.45f)
+                                                        )
+                                                    }
+                                                )
+                                                onDrawBehind { drawRect(brush = lensGlow) }
+                                            }
+                                        )
+                                        .border(1.dp, lensRimBrush, lensShape)
+                                } else Modifier
+                            )
+                            .clickable(onClick = item.onClick)
+                            .testTag("nav_tab_${item.route}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(if (item.selected) 23.dp else 21.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
