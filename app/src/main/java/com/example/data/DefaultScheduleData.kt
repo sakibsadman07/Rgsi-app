@@ -14,6 +14,16 @@ object DefaultScheduleData {
     const val LAND_RESOURCES_DEPARTMENT_ID = "land_resources"
     const val GEOINFORMATICS_DEPARTMENT_ID = "geoinformatics"
 
+    const val LPG_SHARED_FILTER_ID = "__lpg_shared__"
+    const val LPG_LABEL = "LPG"
+    const val LPG_FULL_NAMES = "Photogrammetry · Land Resources · Geoinformatics"
+    val lpgDepartmentIds: List<String> = listOf(
+        DEFAULT_DEPARTMENT_ID,
+        LAND_RESOURCES_DEPARTMENT_ID,
+        GEOINFORMATICS_DEPARTMENT_ID
+    )
+    val lpgDepartmentIdSet: Set<String> = lpgDepartmentIds.toSet()
+
     val defaultDepartments: List<DepartmentEntry> = listOf(
         DepartmentEntry(
             id = SURVEYING_DEPARTMENT_ID,

@@ -618,6 +618,180 @@ class RgsiRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /**
+     * Atomically creates or updates a shared LPG routine class across all three LPG departments
+     * (Photogrammetry, Land Resources, Geoinformatics) in a single Firestore WriteBatch.
+     */
+    suspend fun saveSharedLpgRoutineEntry(
+        entry: RoutineEntry,
+        existingCloudEntries: List<RoutineEntry>
+    ): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val cleanDay = entry.dayOfWeek.uppercase()
+            require(cleanDay in listOf("SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY")) {
+                "Day must be Sunday through Thursday."
+            }
+            require(entry.startPeriod in 1..7 && entry.endPeriod in entry.startPeriod..7) {
+                "Period range must be between 1 and 7."
+            }
+            require(LocaleUtils.isValidTime(entry.startTime) && LocaleUtils.isValidTime(entry.endTime)) {
+                "Time must use 24-hour HH:mm format."
+            }
+            val subject = entry.subject.trim()
+            require(subject.isNotEmpty() && subject.length <= 100) {
+                "Subject name is required (max 100 chars)."
+            }
+            val colorHex = entry.subjectColorHex.trim().uppercase()
+            require(LocaleUtils.isValidHexColor(colorHex)) {
+                "Subject color must be a valid #RRGGBB hex."
+            }
+            val subjectCode = entry.subjectCode.trim().take(24)
+            val semester = entry.semester.trim().ifEmpty { DefaultScheduleData.SEMESTER_EN }.take(60)
+            val teacher = entry.teacher.trim().take(100)
+            val teacherCode = entry.teacherCode.trim().take(16)
+            val room = entry.room.trim().take(60)
+            val note = entry.note?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
+
+            val existingByDept = existingCloudEntries
+                .filter { it.id.isNotBlank() && isValidDocId(it.id) }
+                .associateBy { it.departmentId }
+
+            val batch = db.batch()
+            DefaultScheduleData.lpgDepartmentIds.forEach { deptId ->
+                val existing = existingByDept[deptId]
+                if (existing != null) {
+                    val docRef = db.collection(COLLECTION_ROUTINE).document(existing.id)
+                    val updateMap = mutableMapOf<String, Any?>(
+                        "departmentId" to deptId,
+                        "semester" to semester,
+                        "dayOfWeek" to cleanDay,
+                        "startPeriod" to entry.startPeriod,
+                        "endPeriod" to entry.endPeriod,
+                        "startTime" to entry.startTime.trim(),
+                        "endTime" to entry.endTime.trim(),
+                        "subject" to subject,
+                        "subjectCode" to subjectCode,
+                        "subjectColorHex" to colorHex,
+                        "teacher" to teacher,
+                        "teacherCode" to teacherCode,
+                        "room" to room,
+                        "note" to note,
+                        "freePeriod" to entry.freePeriod,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    batch.update(docRef, updateMap)
+                } else {
+                    val docRef = db.collection(COLLECTION_ROUTINE).document()
+                    val createMap = mapOf<String, Any?>(
+                        "scope" to "public",
+                        "departmentId" to deptId,
+                        "semester" to semester,
+                        "dayOfWeek" to cleanDay,
+                        "startPeriod" to entry.startPeriod,
+                        "endPeriod" to entry.endPeriod,
+                        "startTime" to entry.startTime.trim(),
+                        "endTime" to entry.endTime.trim(),
+                        "subject" to subject,
+                        "subjectCode" to subjectCode,
+                        "subjectColorHex" to colorHex,
+                        "teacher" to teacher,
+                        "teacherCode" to teacherCode,
+                        "room" to room,
+                        "note" to note,
+                        "freePeriod" to entry.freePeriod,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }
+                    batch.set(docRef, createMap)
+                }
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (existingCloudEntries.isNotEmpty()) OperationType.UPDATE else OperationType.CREATE,
+                COLLECTION_ROUTINE
+            )
+            Result.failure(e)
+        }
+    }
+
+    /** Atomically deletes matching shared LPG routine docs across departments. */
+    suspend fun deleteSharedLpgRoutineEntries(entryIds: List<String>): Result<Unit> {
+        return try {
+            requireUserId()
+            val validIds = entryIds.distinct().filter { it.isNotBlank() && isValidDocId(it) }
+            require(validIds.isNotEmpty()) { "No valid routine entries to delete." }
+            val batch = db.batch()
+            validIds.forEach { id ->
+                batch.delete(db.collection(COLLECTION_ROUTINE).document(id))
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, COLLECTION_ROUTINE)
+            Result.failure(e)
+        }
+    }
+
+    /** Atomically updates routineReviewed for all three LPG departments. */
+    suspend fun setLpgDepartmentsRoutineReviewed(
+        departments: List<DepartmentEntry>,
+        reviewed: Boolean,
+        existingCloudIds: Set<String>
+    ): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            val byId = departments.associateBy { it.id }
+            DefaultScheduleData.lpgDepartmentIds.forEach { deptId ->
+                val dept = byId[deptId]
+                    ?: DefaultScheduleData.defaultDepartments.first { it.id == deptId }
+                val docRef = db.collection(COLLECTION_DEPARTMENTS).document(deptId)
+                if (deptId in existingCloudIds) {
+                    batch.update(
+                        docRef,
+                        mapOf(
+                            "routineReviewed" to reviewed,
+                            "updatedBy" to uid,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    batch.set(
+                        docRef,
+                        mapOf(
+                            "scope" to "public",
+                            "nameEn" to dept.nameEn.trim(),
+                            "nameBn" to dept.nameBn.trim(),
+                            "active" to dept.active,
+                            "displayOrder" to dept.displayOrder,
+                            "routineReviewed" to reviewed,
+                            "updatedBy" to uid,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, COLLECTION_DEPARTMENTS)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteRoutineEntry(entryId: String): Result<Unit> {
         val docPath = "$COLLECTION_ROUTINE/$entryId"
         return try {

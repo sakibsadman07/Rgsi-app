@@ -442,6 +442,71 @@ class RgsiViewModel(
         }
     }
 
+    fun saveSharedLpgRoutine(
+        entry: RoutineEntry,
+        existingCloudEntries: List<RoutineEntry>,
+        onDone: () -> Unit = {}
+    ) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveSharedLpgRoutineEntry(entry, existingCloudEntries)
+            _isMutating.value = false
+            result.onSuccess {
+                val strings = com.example.util.AppStrings(preferences.value.language)
+                _feedback.value = StatusBannerMessage(strings.lpgSharedSavedToast)
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save shared LPG routine entry.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun deleteSharedLpgRoutine(entryIds: List<String>) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.deleteSharedLpgRoutineEntries(entryIds)
+            _isMutating.value = false
+            result.onSuccess {
+                val strings = com.example.util.AppStrings(preferences.value.language)
+                _feedback.value = StatusBannerMessage(strings.lpgSharedDeletedToast)
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Delete failed.", isError = true)
+            }
+        }
+    }
+
+    fun setLpgDepartmentsRoutineReviewed(
+        departments: List<DepartmentEntry>,
+        reviewed: Boolean,
+        existingCloudIds: Set<String>
+    ) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.setLpgDepartmentsRoutineReviewed(departments, reviewed, existingCloudIds)
+            _isMutating.value = false
+            result.onSuccess {
+                val strings = com.example.util.AppStrings(preferences.value.language)
+                _feedback.value = StatusBannerMessage(
+                    if (reviewed) strings.adminReviewConfirmedToast else strings.adminReviewMarkedToast
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Review update failed.", isError = true)
+            }
+        }
+    }
+
     fun saveExam(entry: ExamEntry, isExistingCloudDoc: Boolean, onDone: () -> Unit = {}) {
         if (!_isAdmin.value) {
             _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)

@@ -283,6 +283,131 @@ data class RoutineEntry(
         if (targetName.isNotEmpty() && entryCode.equals(targetName, ignoreCase = true)) return true
         return false
     }
+
+    /** Normalized key matching identical class slots across departments (ignores id & departmentId). */
+    val sharedSlotKey: String
+        get() = listOf(
+            dayOfWeek.trim().uppercase(),
+            startPeriod.toString(),
+            endPeriod.toString(),
+            startTime.trim(),
+            endTime.trim(),
+            freePeriod.toString(),
+            subject.trim().lowercase(),
+            subjectCode.trim().lowercase(),
+            teacherCode.trim().uppercase(),
+            teacher.trim().lowercase(),
+            room.trim().lowercase()
+        ).joinToString("|")
+}
+
+/**
+ * Represents a deduplicated routine slot for Teacher View and Admin Shared LPG View.
+ * Only Photogrammetry + Land Resources + Geoinformatics combined classes get the "LPG" label.
+ */
+@Immutable
+data class MergedRoutineClass(
+    val key: String,
+    val representative: RoutineEntry,
+    val entries: List<RoutineEntry>,
+    val departmentIds: List<String>
+) {
+    /** True ONLY when all three LPG departments share this exact class slot. */
+    val isLpgCombined: Boolean
+        get() = departmentIds.size == DefaultScheduleData.lpgDepartmentIds.size &&
+            departmentIds.containsAll(DefaultScheduleData.lpgDepartmentIds)
+
+    fun primaryDepartmentLabel(
+        departmentNameById: Map<String, String>,
+        fallbackUnknown: String
+    ): String {
+        if (isLpgCombined) return DefaultScheduleData.LPG_LABEL
+        val names = departmentIds.mapNotNull { id ->
+            departmentNameById[id]?.takeIf(String::isNotBlank)
+        }
+        return if (names.isEmpty()) fallbackUnknown else names.joinToString(" · ")
+    }
+
+    fun expandedDepartmentNames(departmentNameById: Map<String, String>): String {
+        if (isLpgCombined) {
+            return DefaultScheduleData.lpgDepartmentIds.joinToString(" · ") { id ->
+                departmentNameById[id]?.takeIf(String::isNotBlank) ?: when (id) {
+                    DefaultScheduleData.DEFAULT_DEPARTMENT_ID -> "Photogrammetry"
+                    DefaultScheduleData.LAND_RESOURCES_DEPARTMENT_ID -> "Land Resources"
+                    DefaultScheduleData.GEOINFORMATICS_DEPARTMENT_ID -> "Geoinformatics"
+                    else -> id
+                }
+            }
+        }
+        return departmentIds.mapNotNull { id ->
+            departmentNameById[id]?.takeIf(String::isNotBlank)
+        }.joinToString(" · ")
+    }
+}
+
+/**
+ * Deduplicates matching class slots strictly among the three LPG departments
+ * (Photogrammetry, Land Resources, Geoinformatics). Non-LPG departments (e.g. Surveying)
+ * are never merged into LPG.
+ */
+fun mergeLpgRoutineEntries(entries: List<RoutineEntry>): List<MergedRoutineClass> {
+    val result = mutableListOf<MergedRoutineClass>()
+    val lpgBuckets = LinkedHashMap<String, MutableList<MutableList<RoutineEntry>>>()
+
+    entries.forEach { entry ->
+        if (entry.departmentId in DefaultScheduleData.lpgDepartmentIdSet) {
+            val slotBuckets = lpgBuckets.getOrPut(entry.sharedSlotKey) { mutableListOf() }
+            val target = slotBuckets.firstOrNull { bucket ->
+                bucket.none { it.departmentId == entry.departmentId }
+            }
+            if (target != null) {
+                target.add(entry)
+            } else {
+                slotBuckets.add(mutableListOf(entry))
+            }
+        } else {
+            val stableId = entry.id.ifBlank { "${entry.departmentId}_${entry.sharedSlotKey}" }
+            result.add(
+                MergedRoutineClass(
+                    key = "single_$stableId",
+                    representative = entry,
+                    entries = listOf(entry),
+                    departmentIds = listOf(entry.departmentId)
+                )
+            )
+        }
+    }
+
+    lpgBuckets.forEach { (_, buckets) ->
+        buckets.forEachIndexed { idx, group ->
+            val ordered = group.sortedBy {
+                DefaultScheduleData.lpgDepartmentIds.indexOf(it.departmentId).takeIf { i -> i >= 0 } ?: 99
+            }
+            val deptIds = ordered.map { it.departmentId }.distinct()
+            val rep = ordered.first()
+            val stableKey = if (deptIds.size > 1) {
+                "lpg_${rep.dayOfWeek}_${rep.startPeriod}_${rep.endPeriod}_${rep.id.ifBlank { idx.toString() }}_${deptIds.joinToString("_")}"
+            } else {
+                "single_${rep.id.ifBlank { "${rep.departmentId}_${rep.sharedSlotKey}_$idx" }}"
+            }
+            result.add(
+                MergedRoutineClass(
+                    key = stableKey,
+                    representative = rep,
+                    entries = ordered,
+                    departmentIds = deptIds
+                )
+            )
+        }
+    }
+
+    return result.sortedWith(
+        compareBy<MergedRoutineClass> { ClassDay.fromKey(it.representative.dayOfWeek).ordinal }
+            .thenBy { it.representative.startPeriod }
+            .thenBy { it.representative.startTime }
+            .thenBy { if (it.isLpgCombined) 0 else 1 }
+            .thenBy { it.departmentIds.firstOrNull().orEmpty() }
+    )
 }
 
 @Immutable

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -81,13 +83,18 @@ fun RoutineEditorDialog(
     strings: AppStrings,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onSave: (RoutineEntry) -> Unit
+    onSave: (RoutineEntry) -> Unit,
+    isSharedLpgMode: Boolean = false
 ) {
     var selectedDeptId by remember {
         mutableStateOf(
-            initial?.departmentId?.takeIf { it.isNotBlank() }
-                ?: defaultDepartmentId.takeIf { it.isNotBlank() }
-                ?: ""
+            if (isSharedLpgMode) {
+                DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+            } else {
+                initial?.departmentId?.takeIf { it.isNotBlank() }
+                    ?: defaultDepartmentId.takeIf { it.isNotBlank() }
+                    ?: ""
+            }
         )
     }
     var selectedDay by remember { mutableStateOf(initial?.dayOfWeek ?: "SUNDAY") }
@@ -110,14 +117,23 @@ fun RoutineEditorDialog(
     var freePeriod by remember { mutableStateOf(initial?.freePeriod ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val deptTeachers = remember(teachers, selectedDeptId) {
-        teachers.filter { it.departmentId == selectedDeptId && it.active }
-            .sortedBy { it.name.lowercase() }
+    val deptTeachers = remember(teachers, selectedDeptId, isSharedLpgMode) {
+        if (isSharedLpgMode) {
+            TeacherEntry.deduplicateActive(
+                teachers.filter { it.departmentId in DefaultScheduleData.lpgDepartmentIdSet }
+            )
+        } else {
+            teachers.filter { it.departmentId == selectedDeptId && it.active }
+                .sortedBy { it.name.lowercase() }
+        }
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "${strings.add} • ${strings.tabRoutine}" else "${strings.edit} • ${strings.tabRoutine}") },
+        title = {
+            val base = if (initial == null) "${strings.add} • ${strings.tabRoutine}" else "${strings.edit} • ${strings.tabRoutine}"
+            Text(if (isSharedLpgMode) "$base (${DefaultScheduleData.LPG_LABEL})" else base)
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -125,12 +141,37 @@ fun RoutineEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DepartmentSelectorChips(
-                    departments = departments,
-                    selectedDepartmentId = selectedDeptId,
-                    strings = strings,
-                    onSelect = { selectedDeptId = it }
-                )
+                if (isSharedLpgMode) {
+                    androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = strings.lpgSharedChipLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = strings.lpgEditorNotice,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
+                } else {
+                    DepartmentSelectorChips(
+                        departments = departments,
+                        selectedDepartmentId = selectedDeptId,
+                        strings = strings,
+                        onSelect = { selectedDeptId = it }
+                    )
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ClassDay.classDays.forEach { day ->
                         FilterChip(

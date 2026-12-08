@@ -1012,6 +1012,13 @@ private fun AuthenticatedAppShell(
                                     onDeleteTeacher = { id -> vm.deleteTeacher(id) },
                                     onSaveRoutine = { e, isCloud, done -> vm.saveRoutine(e, isCloud, done) },
                                     onDeleteRoutine = { id -> vm.deleteRoutine(id) },
+                                    onSaveSharedLpgRoutine = { e, existing, done ->
+                                        vm.saveSharedLpgRoutine(e, existing, done)
+                                    },
+                                    onDeleteSharedLpgRoutine = { ids -> vm.deleteSharedLpgRoutine(ids) },
+                                    onSetLpgDepartmentsRoutineReviewed = { depts, reviewed, cloudIds ->
+                                        vm.setLpgDepartmentsRoutineReviewed(depts, reviewed, cloudIds)
+                                    },
                                     onSaveExam = { e, isCloud, done -> vm.saveExam(e, isCloud, done) },
                                     onDeleteExam = { id -> vm.deleteExam(id) },
                                     onSaveNotice = { e, isCloud, done -> vm.saveNotice(e, isCloud, done) },

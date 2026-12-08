@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
@@ -60,10 +63,12 @@ import com.example.data.ClassDay
 import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
 import com.example.data.DepartmentEntry
+import com.example.data.MergedRoutineClass
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
+import com.example.data.mergeLpgRoutineEntries
 import com.example.ui.components.AdminReviewNeededPill
 import com.example.ui.components.ClassCountdownPill
 import com.example.ui.components.CreditFooter
@@ -115,8 +120,8 @@ fun TeacherScheduleScreen(
     val todayDay = remember(todayCal) { ClassDay.fromCalendarDay(todayCal.get(Calendar.DAY_OF_WEEK)) }
     val todayDateText = remember(todayCal, strings.lang) { LocaleUtils.formatCalendarDate(todayCal, strings.lang) }
 
-    var viewMode by remember { mutableStateOf(TeacherViewMode.FULL_WEEK) }
-    var selectedDayFilter by remember { mutableStateOf<ClassDay?>(null) } // null = All days in Full Week
+    var viewMode by remember(selectedTeacher.id) { mutableStateOf(TeacherViewMode.TODAY) }
+    var selectedDayFilter by remember(selectedTeacher.id) { mutableStateOf<ClassDay?>(todayDay) }
     var showTeacherPicker by remember { mutableStateOf(false) }
     var showDepartmentPicker by remember { mutableStateOf(false) }
 
@@ -135,16 +140,13 @@ fun TeacherScheduleScreen(
     val allMatchedEntries = remember(allRoutineState, selectedTeacher) {
         val raw = (allRoutineState as? UiState.Success)?.data?.items.orEmpty()
         raw.filter { it.matchesTeacher(selectedTeacher) }
-            .sortedWith(
-                compareBy<RoutineEntry> { ClassDay.fromKey(it.dayOfWeek).ordinal }
-                    .thenBy { it.startPeriod }
-                    .thenBy { it.startTime }
-                    .thenBy { it.departmentId }
-            )
+    }
+    val allMergedClasses = remember(allMatchedEntries) {
+        mergeLpgRoutineEntries(allMatchedEntries)
     }
 
-    val totalPeriods = remember(allMatchedEntries) {
-        allMatchedEntries.sumOf { it.periodCount }
+    val totalPeriods = remember(allMergedClasses) {
+        allMergedClasses.sumOf { it.representative.periodCount }
     }
     val distinctDeptCount = remember(allMatchedEntries) {
         allMatchedEntries.mapNotNull { it.departmentId.takeIf(String::isNotBlank) }.distinct().size
@@ -209,10 +211,10 @@ fun TeacherScheduleScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (allMatchedEntries.isNotEmpty()) {
+                            if (allMergedClasses.isNotEmpty()) {
                                 Text(
                                     text = strings.teacherStatsSummary(
-                                        classCount = allMatchedEntries.size,
+                                        classCount = allMergedClasses.size,
                                         periodCount = totalPeriods,
                                         deptCount = distinctDeptCount
                                     ),
@@ -451,7 +453,7 @@ fun TeacherScheduleScreen(
                     }
                 }
 
-                if (allMatchedEntries.isEmpty()) {
+                if (allMergedClasses.isEmpty()) {
                     item(key = "no_schedule_anywhere") {
                         EmptyStateCard(
                             title = strings.teacherNoScheduleFound,
@@ -468,19 +470,19 @@ fun TeacherScheduleScreen(
                     }
 
                     if (activeDay != null) {
-                        val dayEntries = allMatchedEntries.filter {
-                            it.dayOfWeek.equals(activeDay.key, ignoreCase = true)
+                        val dayClasses = allMergedClasses.filter {
+                            it.representative.dayOfWeek.equals(activeDay.key, ignoreCase = true)
                         }
                         item(key = "single_day_header") {
                             WeekdayHeaderPill(
                                 day = activeDay,
                                 subtitle = if (activeDay == todayDay) todayDateText else null,
-                                count = dayEntries.size,
+                                count = dayClasses.size,
                                 isToday = activeDay == todayDay,
                                 strings = strings
                             )
                         }
-                        if (dayEntries.isEmpty()) {
+                        if (dayClasses.isEmpty()) {
                             item(key = "single_day_empty") {
                                 EmptyStateCard(
                                     title = strings.teacherNoClassesTitle,
@@ -489,16 +491,15 @@ fun TeacherScheduleScreen(
                                 )
                             }
                         } else {
-                            items(dayEntries, key = { "ts_${it.id}" }) { entry ->
+                            items(dayClasses, key = { "ts_${it.key}" }) { merged ->
                                 val status = if (activeDay == todayDay) {
-                                    LocaleUtils.computeClassStatus(entry, nowMillis)
+                                    LocaleUtils.computeClassStatus(merged.representative, nowMillis)
                                 } else null
                                 TeacherClassCard(
-                                    entry = entry,
-                                    departmentName = departmentNameById[entry.departmentId]
-                                        ?.takeIf(String::isNotBlank)
-                                        ?: strings.infoNotAdded,
-                                    needsAdminReview = departmentNeedsReviewById[entry.departmentId] == true,
+                                    merged = merged,
+                                    departmentNameById = departmentNameById,
+                                    needsAdminReview = merged.departmentIds.any { departmentNeedsReviewById[it] == true },
+                                    showWeekdayBadge = false,
                                     strings = strings,
                                     status = status,
                                     nowMillis = if (activeDay == todayDay) nowMillis else null
@@ -508,29 +509,28 @@ fun TeacherScheduleScreen(
                     } else {
                         // Full week grouped by weekday (Sun–Thu)
                         ClassDay.classDays.forEach { day ->
-                            val dayEntries = allMatchedEntries.filter {
-                                it.dayOfWeek.equals(day.key, ignoreCase = true)
+                            val dayClasses = allMergedClasses.filter {
+                                it.representative.dayOfWeek.equals(day.key, ignoreCase = true)
                             }
-                            if (dayEntries.isNotEmpty()) {
+                            if (dayClasses.isNotEmpty()) {
                                 item(key = "hdr_${day.key}") {
                                     WeekdayHeaderPill(
                                         day = day,
                                         subtitle = if (day == todayDay) todayDateText else null,
-                                        count = dayEntries.size,
+                                        count = dayClasses.size,
                                         isToday = day == todayDay,
                                         strings = strings
                                     )
                                 }
-                                items(dayEntries, key = { "fw_${it.id}" }) { entry ->
+                                items(dayClasses, key = { "fw_${it.key}" }) { merged ->
                                     val status = if (day == todayDay) {
-                                        LocaleUtils.computeClassStatus(entry, nowMillis)
+                                        LocaleUtils.computeClassStatus(merged.representative, nowMillis)
                                     } else null
                                     TeacherClassCard(
-                                        entry = entry,
-                                        departmentName = departmentNameById[entry.departmentId]
-                                            ?.takeIf(String::isNotBlank)
-                                            ?: strings.infoNotAdded,
-                                        needsAdminReview = departmentNeedsReviewById[entry.departmentId] == true,
+                                        merged = merged,
+                                        departmentNameById = departmentNameById,
+                                        needsAdminReview = merged.departmentIds.any { departmentNeedsReviewById[it] == true },
+                                        showWeekdayBadge = true,
                                         strings = strings,
                                         status = status,
                                         nowMillis = if (day == todayDay) nowMillis else null
@@ -690,14 +690,18 @@ private fun WeekdayHeaderPill(
 
 @Composable
 private fun TeacherClassCard(
-    entry: RoutineEntry,
-    departmentName: String,
+    merged: MergedRoutineClass,
+    departmentNameById: Map<String, String>,
     needsAdminReview: Boolean,
+    showWeekdayBadge: Boolean,
     strings: AppStrings,
     status: ClassStatus?,
     nowMillis: Long?
 ) {
+    val entry = merged.representative
     val accent = LocalAccentGradient.current
+    var expanded by remember(merged.key) { mutableStateOf(false) }
+
     val subjectColor = remember(entry.subject, entry.subjectColorHex) {
         DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
     }
@@ -721,6 +725,12 @@ private fun TeacherClassCard(
             "${strings.room}: ${strings.infoNotAdded}"
         }
     }
+    val departmentLabel = remember(merged.departmentIds, departmentNameById, strings.infoNotAdded) {
+        merged.primaryDepartmentLabel(departmentNameById, strings.infoNotAdded)
+    }
+    val expandedDeptFullNames = remember(merged.departmentIds, departmentNameById) {
+        merged.expandedDepartmentNames(departmentNameById)
+    }
     val semesterDisplay = entry.semester.trim().ifEmpty { strings.infoNotAdded }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
@@ -737,16 +747,22 @@ private fun TeacherClassCard(
     }
     val badgeBg = remember(subjectColor, accent.isDark) { subjectBadgeBg(subjectColor, accent.isDark) }
     val badgeFg = remember(subjectColor, accent.isDark) { subjectBadgeFg(subjectColor, accent.isDark) }
+    val hasExpandableDetails = merged.isLpgCombined || !entry.note.isNullOrBlank() || entry.subjectCode.isNotBlank() || semesterDisplay.isNotBlank()
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("teacher_class_card_${entry.id}"),
+            .clip(FrostedCardShape)
+            .clickable(
+                enabled = hasExpandableDetails,
+                onClickLabel = strings.lpgTapForDetails
+            ) { expanded = !expanded }
+            .testTag("teacher_class_card_${merged.key}"),
         shape = FrostedCardShape,
         color = frostedCardFill(accent.isDark, accent.isLiteMode),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
-        border = BorderStroke(if (isLive) 1.5.dp else 1.1.dp, borderColor)
+        border = BorderStroke(if (isLive) 1.6.dp else 1.1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
@@ -758,10 +774,10 @@ private fun TeacherClassCard(
                         drawRect(color = subjectColor, topLeft = Offset.Zero, size = stripeSize)
                     }
                 }
-                .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top row: explicit Department badge + Weekday + Live status
+            // PRIORITY 1: Class time — largest & clearest element on the card
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -769,107 +785,43 @@ private fun TeacherClassCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.School,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = departmentName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = if (isLive) {
+                            if (accent.isDark) StatusLiveFgDark else StatusLiveFg
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(
-                        text = weekdayText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        text = timeRangeText,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (status != null) {
-                    StatusBadge(status = status, strings = strings)
-                }
-            }
-
-            // Period range + exact duration badge row
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = badgeBg,
-                    border = BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = periodText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
-                Text(
-                    text = "• $durationText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (needsAdminReview) {
-                    AdminReviewNeededPill(label = strings.adminReviewNeededBadge)
-                }
-            }
-
-            // Subject + optional subject code
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(subjectColor)
-                )
-                Text(
-                    text = entry.subject.ifBlank { strings.infoNotAdded },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (entry.subjectCode.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.55f else 0.72f)
-                    ) {
+                    if (showWeekdayBadge) {
                         Text(
-                            text = LocaleUtils.localizeDigits(entry.subjectCode, strings.lang),
+                            text = weekdayText,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            maxLines = 1
                         )
+                    }
+                    if (status != null) {
+                        StatusBadge(status = status, strings = strings)
                     }
                 }
             }
@@ -882,54 +834,182 @@ private fun TeacherClassCard(
                 )
             }
 
-            // Time + Room
+            // PRIORITY 2: Subject name — large & easy to scan
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MetaIconText(
-                    icon = Icons.Outlined.Schedule,
-                    text = timeRangeText
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(subjectColor)
                 )
-                MetaIconText(
-                    icon = Icons.Outlined.MeetingRoom,
-                    text = roomDisplay,
-                    modifier = Modifier.weight(1f, fill = false)
+                Text(
+                    text = entry.subject.ifBlank { strings.infoNotAdded },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            // Semester + optional note
+            // PRIORITY 3: Department label — prominent badge ("LPG" ONLY for 3-dept combined classes)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (merged.isLpgCombined) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        badgeBg
+                    },
+                    border = BorderStroke(
+                        width = if (merged.isLpgCombined) 1.dp else 0.8.dp,
+                        color = if (merged.isLpgCombined) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        } else {
+                            subjectColor.copy(alpha = if (accent.isDark) 0.45f else 0.30f)
+                        }
+                    ),
+                    modifier = Modifier.testTag("teacher_class_dept_${merged.key}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.School,
+                            contentDescription = null,
+                            tint = if (merged.isLpgCombined) MaterialTheme.colorScheme.primary else badgeFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = departmentLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (merged.isLpgCombined) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                badgeFg
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (hasExpandableDetails) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (merged.isLpgCombined && !expanded) {
+                            Text(
+                                text = strings.lpgTapForDetails,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = strings.lpgTapForDetails,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // PRIORITY 4: Room & period range — smaller secondary text
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                MetaIconText(
+                    icon = Icons.Outlined.MeetingRoom,
+                    text = roomDisplay,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Text(
-                    text = semesterDisplay,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "•  $periodText ($durationText)",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!entry.note.isNullOrBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            }
+
+            if (needsAdminReview) {
+                AdminReviewNeededPill(label = strings.adminReviewNeededBadge)
+            }
+
+            // Expanded details: full LPG department names + semester + subject code + note
+            AnimatedVisibility(visible = expanded) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.45f else 0.58f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.StickyNote2,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = entry.note,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (merged.isLpgCombined) {
+                            Text(
+                                text = expandedDeptFullNames,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = semesterDisplay,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (entry.subjectCode.isNotBlank()) {
+                                Text(
+                                    text = "• ${LocaleUtils.localizeDigits(entry.subjectCode, strings.lang)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (!entry.note.isNullOrBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.StickyNote2,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = entry.note,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }

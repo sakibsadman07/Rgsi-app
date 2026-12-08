@@ -60,11 +60,13 @@ import com.example.data.ClassDay
 import com.example.data.DefaultScheduleData
 import com.example.data.DepartmentEntry
 import com.example.data.ExamEntry
+import com.example.data.MergedRoutineClass
 import com.example.data.NoticeEntry
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
+import com.example.data.mergeLpgRoutineEntries
 import com.example.data.parseHexColor
 import com.example.ui.components.AdminReviewNeededPill
 import com.example.ui.components.EmptyStateCard
@@ -97,6 +99,9 @@ fun AdminScreen(
     onDeleteTeacher: (String) -> Unit,
     onSaveRoutine: (RoutineEntry, Boolean, () -> Unit) -> Unit,
     onDeleteRoutine: (String) -> Unit,
+    onSaveSharedLpgRoutine: (RoutineEntry, List<RoutineEntry>, () -> Unit) -> Unit,
+    onDeleteSharedLpgRoutine: (List<String>) -> Unit,
+    onSetLpgDepartmentsRoutineReviewed: (List<DepartmentEntry>, Boolean, Set<String>) -> Unit,
     onSaveExam: (ExamEntry, Boolean, () -> Unit) -> Unit,
     onDeleteExam: (String) -> Unit,
     onSaveNotice: (NoticeEntry, Boolean, () -> Unit) -> Unit,
@@ -108,6 +113,7 @@ fun AdminScreen(
     // 0 = Routine, 1 = Exams, 2 = Notices, 3 = Teachers, 4 = Departments
     var sectionIndex by remember { mutableIntStateOf(0) }
     var editingRoutine by remember { mutableStateOf<Pair<RoutineEntry?, Boolean>?>(null) }
+    var editingSharedLpgRoutine by remember { mutableStateOf<Pair<MergedRoutineClass?, Boolean>?>(null) }
     var editingExam by remember { mutableStateOf<Pair<ExamEntry?, Boolean>?>(null) }
     var editingNotice by remember { mutableStateOf<Pair<NoticeEntry?, Boolean>?>(null) }
     var editingTeacher by remember { mutableStateOf<Pair<TeacherEntry?, Boolean>?>(null) }
@@ -135,8 +141,11 @@ fun AdminScreen(
         )
     }
 
-    LaunchedEffect(allDepartments) {
-        if (allDepartments.isNotEmpty() && allDepartments.none { it.id == activeDeptFilterId }) {
+    LaunchedEffect(allDepartments, sectionIndex) {
+        val isLpgSelected = activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID
+        if (isLpgSelected && sectionIndex != 0 && allDepartments.isNotEmpty()) {
+            activeDeptFilterId = allDepartments.first().id
+        } else if (!isLpgSelected && allDepartments.isNotEmpty() && allDepartments.none { it.id == activeDeptFilterId }) {
             activeDeptFilterId = allDepartments.first().id
         }
     }
@@ -253,7 +262,11 @@ fun AdminScreen(
                 Button(
                     onClick = {
                         when (sectionIndex) {
-                            0 -> editingRoutine = null to false
+                            0 -> if (activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID) {
+                                editingSharedLpgRoutine = null to false
+                            } else {
+                                editingRoutine = null to false
+                            }
                             1 -> editingExam = null to false
                             2 -> editingNotice = null to false
                             3 -> editingTeacher = null to false
@@ -280,6 +293,40 @@ fun AdminScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (sectionIndex == 0) {
+                            item(key = "adm_dept_chip_lpg_shared") {
+                                val lpgAnyNeedsReview = allDepartments
+                                    .filter { it.id in DefaultScheduleData.lpgDepartmentIdSet }
+                                    .any { !it.effectiveRoutineReviewed }
+                                FilterChip(
+                                    selected = activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID,
+                                    onClick = { activeDeptFilterId = DefaultScheduleData.LPG_SHARED_FILTER_ID },
+                                    leadingIcon = if (lpgAnyNeedsReview) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Outlined.WarningAmber,
+                                                contentDescription = strings.adminReviewNeededBadge,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    label = {
+                                        Text(
+                                            text = strings.lpgSharedChipLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier.testTag("admin_filter_dept_lpg_shared")
+                                )
+                            }
+                        }
                         items(allDepartments, key = { "adm_dept_chip_${it.id}" }) { dept ->
                             val chipNeedsReview = sectionIndex == 0 && !dept.effectiveRoutineReviewed
                             FilterChip(
@@ -321,44 +368,93 @@ fun AdminScreen(
         ) {
             when (sectionIndex) {
                 0 -> {
-                    val items = routineSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
                     val isCloud = routineSnap?.isFromCloud == true
-                    val activeDept = allDepartments.firstOrNull { it.id == activeDeptFilterId }
-                    val isDeptCloud = deptSnap?.isFromCloud == true &&
-                        deptSnap.items.any { it.id == activeDeptFilterId }
-                    if (activeDept != null) {
-                        item(key = "adm_r_review_${activeDept.id}") {
-                            AdminRoutineReviewCard(
-                                dept = activeDept,
+                    if (activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID) {
+                        val lpgDepts = allDepartments.filter { it.id in DefaultScheduleData.lpgDepartmentIdSet }
+                        val deptNameById = allDepartments.associate { it.id to it.nameEn.trim() }
+                        val existingCloudDeptIds = if (deptSnap?.isFromCloud == true) {
+                            deptSnap.items.map { it.id }.toSet()
+                        } else emptySet()
+                        val anyNeedsReview = lpgDepts.any { !it.effectiveRoutineReviewed }
+                        val mergedLpg = mergeLpgRoutineEntries(
+                            routineSnap?.items.orEmpty().filter { it.departmentId in DefaultScheduleData.lpgDepartmentIdSet }
+                        )
+                        item(key = "adm_lpg_shared_banner") {
+                            AdminLpgSharedBannerCard(
+                                anyNeedsReview = anyNeedsReview,
                                 enabled = !isMutating,
                                 strings = strings,
-                                onConfirmRoutine = {
-                                    onSetDepartmentRoutineReviewed(activeDept, true, isDeptCloud)
-                                },
-                                onMarkNeedsReview = {
-                                    onSetDepartmentRoutineReviewed(activeDept, false, isDeptCloud)
+                                onConfirmAll = {
+                                    onSetLpgDepartmentsRoutineReviewed(lpgDepts, true, existingCloudDeptIds)
                                 }
                             )
                         }
-                    }
-                    if (items.isEmpty()) {
-                        item(key = "adm_r_empty") {
-                            EmptyStateCard(
-                                title = strings.deptRoutineEmptyTitle,
-                                subtitle = strings.adminSubtitle
-                            )
+                        if (mergedLpg.isEmpty()) {
+                            item(key = "adm_r_lpg_empty") {
+                                EmptyStateCard(
+                                    title = strings.deptRoutineEmptyTitle,
+                                    subtitle = strings.lpgSharedBannerDesc
+                                )
+                            }
+                        } else {
+                            items(mergedLpg, key = { "adm_lpg_${it.key}" }) { group ->
+                                val entry = group.representative
+                                val scopeTag = if (group.isLpgCombined) {
+                                    DefaultScheduleData.LPG_LABEL
+                                } else {
+                                    val names = group.primaryDepartmentLabel(deptNameById, "")
+                                    "$names • ${strings.lpgPartialBadge(group.departmentIds.size)}"
+                                }
+                                AdminItemRow(
+                                    colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
+                                    title = if (entry.freePeriod) "${strings.freePeriodLabel} • $scopeTag" else "${entry.subject} • $scopeTag",
+                                    subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
+                                    meta = if (entry.freePeriod) "" else "${entry.teacher} (${entry.teacherCode}) • ${strings.room} ${entry.room}",
+                                    enabled = !isMutating,
+                                    onEdit = { editingSharedLpgRoutine = group to isCloud },
+                                    onDelete = if (isCloud) ({ onDeleteSharedLpgRoutine(group.entries.map { it.id }) }) else null
+                                )
+                            }
                         }
                     } else {
-                        items(items, key = { "adm_r_${it.id}" }) { entry ->
-                            AdminItemRow(
-                                colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
-                                title = if (entry.freePeriod) strings.freePeriodLabel else entry.subject,
-                                subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
-                                meta = if (entry.freePeriod) "" else "${entry.teacher} (${entry.teacherCode}) • ${strings.room} ${entry.room}",
-                                enabled = !isMutating,
-                                onEdit = { editingRoutine = entry to isCloud },
-                                onDelete = if (isCloud) ({ onDeleteRoutine(entry.id) }) else null
-                            )
+                        val items = routineSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
+                        val activeDept = allDepartments.firstOrNull { it.id == activeDeptFilterId }
+                        val isDeptCloud = deptSnap?.isFromCloud == true &&
+                            deptSnap.items.any { it.id == activeDeptFilterId }
+                        if (activeDept != null) {
+                            item(key = "adm_r_review_${activeDept.id}") {
+                                AdminRoutineReviewCard(
+                                    dept = activeDept,
+                                    enabled = !isMutating,
+                                    strings = strings,
+                                    onConfirmRoutine = {
+                                        onSetDepartmentRoutineReviewed(activeDept, true, isDeptCloud)
+                                    },
+                                    onMarkNeedsReview = {
+                                        onSetDepartmentRoutineReviewed(activeDept, false, isDeptCloud)
+                                    }
+                                )
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            item(key = "adm_r_empty") {
+                                EmptyStateCard(
+                                    title = strings.deptRoutineEmptyTitle,
+                                    subtitle = strings.adminSubtitle
+                                )
+                            }
+                        } else {
+                            items(items, key = { "adm_r_${it.id}" }) { entry ->
+                                AdminItemRow(
+                                    colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
+                                    title = if (entry.freePeriod) strings.freePeriodLabel else entry.subject,
+                                    subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
+                                    meta = if (entry.freePeriod) "" else "${entry.teacher} (${entry.teacherCode}) • ${strings.room} ${entry.room}",
+                                    enabled = !isMutating,
+                                    onEdit = { editingRoutine = entry to isCloud },
+                                    onDelete = if (isCloud) ({ onDeleteRoutine(entry.id) }) else null
+                                )
+                            }
                         }
                     }
                 }
@@ -491,6 +587,25 @@ fun AdminScreen(
             onSave = { updated ->
                 onSaveRoutine(updated, isCloud && initial != null) {
                     editingRoutine = null
+                }
+            }
+        )
+    }
+
+    editingSharedLpgRoutine?.let { (group, isCloud) ->
+        RoutineEditorDialog(
+            initial = group?.representative,
+            defaultDepartmentId = DefaultScheduleData.DEFAULT_DEPARTMENT_ID,
+            departments = allDepartments,
+            teachers = allTeachers,
+            strings = strings,
+            isSaving = isMutating,
+            isSharedLpgMode = true,
+            onDismiss = { editingSharedLpgRoutine = null },
+            onSave = { updated ->
+                val existingCloud = if (isCloud && group != null) group.entries else emptyList()
+                onSaveSharedLpgRoutine(updated, existingCloud) {
+                    editingSharedLpgRoutine = null
                 }
             }
         )
@@ -865,6 +980,88 @@ private fun AdminRoutineReviewCard(
                     modifier = Modifier.testTag("admin_mark_review_btn_${dept.id}")
                 ) {
                     Text(strings.adminMarkNeedsReviewBtn, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminLpgSharedBannerCard(
+    anyNeedsReview: Boolean,
+    enabled: Boolean,
+    strings: AppStrings,
+    onConfirmAll: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_lpg_shared_banner"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = strings.lpgSharedBannerTitle,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = DefaultScheduleData.LPG_FULL_NAMES,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = strings.lpgSharedBannerDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (anyNeedsReview) {
+                    Button(
+                        onClick = onConfirmAll,
+                        enabled = enabled,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("admin_lpg_confirm_all_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.lpgConfirmAllBtn, style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strings.lpgAllConfirmedBadge,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }

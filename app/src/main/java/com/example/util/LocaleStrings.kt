@@ -713,6 +713,34 @@ class AppStrings(val lang: AppLanguage) {
         "নির্বাচন সেভ বা লোড করতে সমস্যা হয়েছে"
     else
         "Could not save or load selection"
+
+    // Shared LPG (Photogrammetry · Land Resources · Geoinformatics)
+    val lpgSharedChipLabel = if (bn) "LPG (যৌথ)" else "LPG (Shared)"
+    val lpgSharedBannerTitle = if (bn) "LPG যৌথ রুটিন (৩ বিভাগ)" else "LPG Shared Schedule (3 Depts)"
+    val lpgSharedBannerDesc = if (bn)
+        "এখানে কোনো ক্লাস যোগ, সম্পাদনা বা মুছলে Photogrammetry, Land Resources ও Geoinformatics—তিন department-এর রুটিনেই একই পরিবর্তন সেভ হবে। শুধু এক department-এর আলাদা ক্লাস সম্পাদনা করতে ওপরে সেই department-এর chip বেছে নিন।"
+    else
+        "Adding, editing, or deleting a class here updates Photogrammetry, Land Resources, and Geoinformatics together. Select an individual department chip above for a single-department class."
+    val lpgEditorNotice = if (bn)
+        "যৌথ LPG রুটিন: সংরক্ষণ করলে Photogrammetry, Land Resources ও Geoinformatics—তিন বিভাগেই আপডেট হবে।"
+    else
+        "Shared LPG schedule: saving updates Photogrammetry, Land Resources, and Geoinformatics together."
+    val lpgSharedSavedToast = if (bn)
+        "LPG যৌথ রুটিন তিন বিভাগেই সংরক্ষিত হয়েছে।"
+    else
+        "Shared LPG class saved to all 3 departments."
+    val lpgSharedDeletedToast = if (bn)
+        "LPG যৌথ ক্লাস তিন বিভাগ থেকেই মুছে ফেলা হয়েছে।"
+    else
+        "Shared LPG class deleted from all 3 departments."
+    val lpgConfirmAllBtn = if (bn) "তিন বিভাগের রুটিন নিশ্চিত করুন" else "Confirm all 3 routines"
+    val lpgAllConfirmedBadge = if (bn) "তিন বিভাগের রুটিন নিশ্চিতকৃত" else "All 3 routines confirmed"
+    val lpgTapForDetails = if (bn) "বিস্তারিত" else "Details"
+    fun lpgPartialBadge(count: Int): String = if (bn) {
+        "${LocaleUtils.num(count, lang)}/৩ বিভাগে আছে"
+    } else {
+        "$count/3 depts"
+    }
 }
 
 
