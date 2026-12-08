@@ -207,6 +207,33 @@ object LocaleUtils {
         }
     }
 
+    data class ClassCountdown(
+        val isLive: Boolean,
+        val remainingMinutes: Int
+    )
+
+    /**
+     * Computes non-negative remaining minutes for a class using device local time (works offline).
+     * Returns null once the class has finished or if times are invalid.
+     */
+    fun computeClassCountdown(entry: RoutineEntry, nowMillis: Long): ClassCountdown? {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val start = parseTimeMinutes(entry.startTime) ?: return null
+        val end = parseTimeMinutes(entry.endTime) ?: return null
+        return when {
+            nowMinutes < start -> ClassCountdown(
+                isLive = false,
+                remainingMinutes = (start - nowMinutes).coerceAtLeast(1)
+            )
+            nowMinutes in start until end -> ClassCountdown(
+                isLive = true,
+                remainingMinutes = (end - nowMinutes).coerceAtLeast(1)
+            )
+            else -> null
+        }
+    }
+
     data class CountdownInfo(
         val isCompleted: Boolean,
         val isLive: Boolean,
@@ -434,10 +461,48 @@ class AppStrings(val lang: AppLanguage) {
     val weekendDesc = if (bn) "শুক্রবার ও শনিবার ইনস্টিটিউটের নিয়মিত ক্লাস বন্ধ থাকে।" else "Regular classes run Sunday through Thursday (8:00 AM – 1:15 PM)."
     val upcomingExamSpotlight = if (bn) "আসন্ন পরীক্ষা" else "Next Exam"
 
-    // Status chips
+    // Status chips & live class countdowns
     val statusLive = if (bn) "চলছে" else "Live now"
     val statusUpcoming = if (bn) "আসন্ন" else "Upcoming"
     val statusFinished = if (bn) "শেষ" else "Finished"
+
+    fun endsInLabel(totalMinutes: Int): String {
+        val safe = totalMinutes.coerceAtLeast(1)
+        val hrs = safe / 60
+        val rem = safe % 60
+        return if (bn) {
+            when {
+                hrs == 0 -> "শেষ হতে ${LocaleUtils.num(safe, lang)} মি. বাকি"
+                rem == 0 -> "শেষ হতে ${LocaleUtils.num(hrs, lang)} ঘণ্টা বাকি"
+                else -> "শেষ হতে ${LocaleUtils.num(hrs, lang)} ঘ. ${LocaleUtils.num(rem, lang)} মি. বাকি"
+            }
+        } else {
+            when {
+                hrs == 0 -> "Ends in $safe min"
+                rem == 0 -> "Ends in ${hrs}h"
+                else -> "Ends in ${hrs}h ${rem}m"
+            }
+        }
+    }
+
+    fun startsInLabel(totalMinutes: Int): String {
+        val safe = totalMinutes.coerceAtLeast(1)
+        val hrs = safe / 60
+        val rem = safe % 60
+        return if (bn) {
+            when {
+                hrs == 0 -> "শুরু হতে ${LocaleUtils.num(safe, lang)} মি. বাকি"
+                rem == 0 -> "শুরু হতে ${LocaleUtils.num(hrs, lang)} ঘণ্টা বাকি"
+                else -> "শুরু হতে ${LocaleUtils.num(hrs, lang)} ঘ. ${LocaleUtils.num(rem, lang)} মি. বাকি"
+            }
+        } else {
+            when {
+                hrs == 0 -> "Starts in $safe min"
+                rem == 0 -> "Starts in ${hrs}h"
+                else -> "Starts in ${hrs}h ${rem}m"
+            }
+        }
+    }
     val statusCompleted = if (bn) "সম্পন্ন" else "Completed"
     val statusInProgress = if (bn) "পরীক্ষা চলছে" else "In progress"
     val freePeriodLabel = if (bn) "ফ্রি পিরিয়ড" else "Free Period"

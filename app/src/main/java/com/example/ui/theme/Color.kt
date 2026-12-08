@@ -3,29 +3,29 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-// Clean, pure white & airy academic light palette
-val LightBackground = Color(0xFFF4F7FA)
+// Clean, pure white cards over a distinctly tinted airy academic canvas
+val LightBackground = Color(0xFFEAF0F6)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceLow = Color(0xFFFAFBFD)
-val LightSurfaceContainer = Color(0xFFF1F5F9)
-val LightSurfaceHigh = Color(0xFFE8EEF4)
-val LightSurfaceVariant = Color(0xFFEEF2F6)
-val LightOutline = Color(0xFFCBD5E1)
-val LightOutlineVariant = Color(0xFFE2E8F0)
+val LightSurfaceLow = Color(0xFFF8FAFC)
+val LightSurfaceContainer = Color(0xFFEFF4F9)
+val LightSurfaceHigh = Color(0xFFE4ECF4)
+val LightSurfaceVariant = Color(0xFFE9EFF5)
+val LightOutline = Color(0xFFC4D1DF)
+val LightOutlineVariant = Color(0xFFD8E2EC)
 val LightOnSurface = Color(0xFF0F172A)
 val LightOnSurfaceVariant = Color(0xFF475569)
 
-// High-contrast crisp slate dark palette
-val DarkBackground = Color(0xFF0B1116)
-val DarkSurface = Color(0xFF131C24)
-val DarkSurfaceLow = Color(0xFF101820)
-val DarkSurfaceContainer = Color(0xFF17222C)
-val DarkSurfaceHigh = Color(0xFF1D2A36)
-val DarkSurfaceVariant = Color(0xFF1E2C38)
-val DarkOutline = Color(0xFF334155)
-val DarkOutlineVariant = Color(0xFF243341)
+// High-contrast crisp slate dark palette (cards clearly elevated above page canvas, never pure black)
+val DarkBackground = Color(0xFF0A1017)
+val DarkSurface = Color(0xFF16212E)
+val DarkSurfaceLow = Color(0xFF111A24)
+val DarkSurfaceContainer = Color(0xFF1A2736)
+val DarkSurfaceHigh = Color(0xFF213042)
+val DarkSurfaceVariant = Color(0xFF202F40)
+val DarkOutline = Color(0xFF394C62)
+val DarkOutlineVariant = Color(0xFF2A3B4E)
 val DarkOnSurface = Color(0xFFF1F5F9)
-val DarkOnSurfaceVariant = Color(0xFFA3B4C6)
+val DarkOnSurfaceVariant = Color(0xFFA6B8CA)
 
 // Semantic status accents
 val StatusLiveBg = Color(0xFFDCFCE7)

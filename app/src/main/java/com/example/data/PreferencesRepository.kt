@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -27,6 +28,7 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_COLOR_HEX = stringPreferencesKey("custom_color_hex")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val NOTIFIED_CLASS_KEYS = stringSetPreferencesKey("notified_class_keys")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.rgsiPrefsDataStore.data.map { prefs ->
@@ -91,5 +93,14 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.NOTIFIED_CLASS_KEYS] = current
             }
         }
+    }
+
+    suspend fun shouldAutoCheckUpdate(nowMillis: Long, minIntervalMs: Long = 6L * 60L * 60L * 1000L): Boolean {
+        val last = context.rgsiPrefsDataStore.data.first()[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
+        return nowMillis - last >= minIntervalMs
+    }
+
+    suspend fun recordUpdateCheck(nowMillis: Long) {
+        context.rgsiPrefsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = nowMillis }
     }
 }

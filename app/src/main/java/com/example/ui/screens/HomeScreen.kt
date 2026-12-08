@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +60,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -80,6 +81,7 @@ import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
 import com.example.notifications.ReminderScheduleResult
+import com.example.ui.components.ClassCountdownPill
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RgsiLogoBadge
@@ -406,6 +408,7 @@ fun HomeScreen(
                             SpotlightClassCard(
                                 entry = spotlight,
                                 isLive = liveClass != null,
+                                nowMillis = nowMillis,
                                 strings = strings
                             )
                         }
@@ -421,11 +424,12 @@ fun HomeScreen(
                         )
                     }
 
-                    items(todayEntries, key = { it.id }) { entry ->
+                    items(todayEntries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                         RoutinePeriodCard(
                             entry = entry,
                             strings = strings,
-                            status = statuses[entry.id]
+                            status = statuses[entry.id],
+                            nowMillis = nowMillis
                         )
                     }
                 } else {
@@ -1008,12 +1012,19 @@ private fun SpotlightClassCard(
     entry: RoutineEntry,
     isLive: Boolean,
     strings: AppStrings,
+    nowMillis: Long? = null,
     headerOverride: String? = null
 ) {
     val accent = LocalAccentGradient.current
     val subjectColor = DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
     val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
     val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
+    val minuteBucket = nowMillis?.div(60_000L)
+    val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket) {
+        if (nowMillis != null && !entry.freePeriod) {
+            LocaleUtils.computeClassCountdown(entry, nowMillis)
+        } else null
+    }
 
     Surface(
         modifier = Modifier
@@ -1022,29 +1033,25 @@ private fun SpotlightClassCard(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (accent.isDark || accent.isLiteMode) 0.dp else 2.dp,
+        shadowElevation = if (accent.isLiteMode || accent.isDark) 0.dp else 2.dp,
         border = BorderStroke(
             1.2.dp,
             subjectCardBorder(subjectColor, accent.isDark, MaterialTheme.colorScheme.outlineVariant)
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
+                .drawBehind {
+                    drawRect(
+                        color = subjectColor,
+                        topLeft = Offset.Zero,
+                        size = Size(6.dp.toPx(), size.height)
+                    )
+                }
+                .padding(start = 22.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(6.dp)
-                    .fillMaxHeight()
-                    .background(subjectColor)
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1087,6 +1094,13 @@ private fun SpotlightClassCard(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (countdown != null) {
+                    ClassCountdownPill(
+                        countdown = countdown,
+                        subjectColor = subjectColor,
+                        strings = strings
+                    )
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1141,7 +1155,6 @@ private fun SpotlightClassCard(
                         )
                     }
                 }
-            }
         }
     }
 }

@@ -144,12 +144,10 @@ class RgsiViewModel(
                         }
                     }
                 }
-                val intervalMs = if (preferences.value.performanceMode == PerformanceMode.LITE) {
-                    60_000L
-                } else {
-                    1_000L
-                }
-                delay(intervalMs)
+                // Sleep precisely until the next local minute boundary (avoids 60x unnecessary recompositions/min)
+                val msIntoMinute = now % 60_000L
+                val delayMs = (60_000L - msIntoMinute).coerceIn(1_000L, 60_000L)
+                delay(delayMs)
             }
         }
     }

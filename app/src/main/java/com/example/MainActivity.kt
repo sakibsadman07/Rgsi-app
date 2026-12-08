@@ -67,7 +67,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -121,11 +124,15 @@ private fun AppRoot() {
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var dismissedUpdateBuild by remember { mutableStateOf<Int?>(null) }
 
-    // Silent one-time check against GitHub Releases latest version.json on app launch
+    // Silent startup update check, throttled to at most once every 6 hours
     LaunchedEffect(Unit) {
-        val result = AppUpdateChecker.checkForUpdate()
-        if (result is UpdateCheckState.Available) {
-            updateState = result
+        val now = System.currentTimeMillis()
+        if (prefsRepo.shouldAutoCheckUpdate(now)) {
+            val result = AppUpdateChecker.checkForUpdate()
+            prefsRepo.recordUpdateCheck(now)
+            if (result is UpdateCheckState.Available) {
+                updateState = result
+            }
         }
     }
 
@@ -133,6 +140,7 @@ private fun AppRoot() {
         scope.launch {
             updateState = UpdateCheckState.Checking
             val result = AppUpdateChecker.checkForUpdate()
+            prefsRepo.recordUpdateCheck(System.currentTimeMillis())
             updateState = result
             if (result is UpdateCheckState.Available) {
                 dismissedUpdateBuild = null
@@ -202,29 +210,45 @@ private fun GuestAppShell(
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var nowMinuteMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var examTickMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var lastReminderResult by remember { mutableStateOf<ReminderScheduleResult?>(null) }
 
-    LaunchedEffect(preferences.performanceMode) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            val delayMs = if (preferences.performanceMode == com.example.data.PerformanceMode.LITE) {
-                60_000L
-            } else {
-                1_000L
+    // Single shared lifecycle-aware minute clock (automatically pauses when app is backgrounded)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                nowMinuteMillis = now
+                val msIntoMinute = now % 60_000L
+                kotlinx.coroutines.delay((60_000L - msIntoMinute).coerceIn(1_000L, 60_000L))
             }
-            kotlinx.coroutines.delay(delayMs)
         }
     }
 
-    LaunchedEffect(nowMillis / 60_000L, preferences.notificationsEnabled, preferences.language) {
+    // 1-second timer runs ONLY while viewing Exams tab in foreground (never in Lite mode)
+    LaunchedEffect(lifecycleOwner, currentTab, preferences.performanceMode) {
+        if (currentTab == AppTab.EXAMS && preferences.performanceMode != com.example.data.PerformanceMode.LITE) {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    examTickMillis = System.currentTimeMillis()
+                    kotlinx.coroutines.delay(1_000L)
+                }
+            }
+        } else {
+            examTickMillis = nowMinuteMillis
+        }
+    }
+
+    LaunchedEffect(nowMinuteMillis / 60_000L, preferences.notificationsEnabled, preferences.language) {
         if (preferences.notificationsEnabled) {
             com.example.notifications.ClassReminderScheduler.notifyIfClassJustEndedInForeground(
                 context = context.applicationContext,
                 routine = com.example.data.DefaultScheduleData.routineEntries,
                 language = preferences.language,
                 prefsRepo = prefsRepo,
-                nowMillis = nowMillis
+                nowMillis = nowMinuteMillis
             )
         }
     }
@@ -438,7 +462,7 @@ private fun GuestAppShell(
                             AppTab.HOME -> HomeScreen(
                                 routineState = routineState,
                                 examsState = examsState,
-                                nowMillis = nowMillis,
+                                nowMillis = nowMinuteMillis,
                                 strings = strings,
                                 notificationsEnabled = preferences.notificationsEnabled,
                                 reminderResult = lastReminderResult,
@@ -452,18 +476,20 @@ private fun GuestAppShell(
                             )
                             AppTab.ROUTINE -> RoutineScreen(
                                 routineState = routineState,
-                                nowMillis = nowMillis,
+                                nowMillis = nowMinuteMillis,
                                 strings = strings
                             )
                             AppTab.CALENDAR -> CalendarScreen(
                                 routineState = routineState,
                                 examsState = examsState,
-                                nowMillis = nowMillis,
+                                nowMillis = nowMinuteMillis,
                                 strings = strings
                             )
                             AppTab.EXAMS -> ExamsScreen(
                                 examsState = examsState,
-                                nowMillis = nowMillis,
+                                nowMillis = if (preferences.performanceMode == com.example.data.PerformanceMode.LITE) {
+                                    nowMinuteMillis
+                                } else examTickMillis,
                                 performanceMode = preferences.performanceMode,
                                 strings = strings
                             )
@@ -549,10 +575,26 @@ private fun AuthenticatedAppShell(
     val feedback by vm.feedback.collectAsStateWithLifecycle()
     val lastReminderResult by vm.lastReminderResult.collectAsStateWithLifecycle()
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
+    var examTickMillis by remember { mutableStateOf(nowMillis) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // 1-second timer runs ONLY while viewing Exams tab in foreground (never in Lite mode)
+    LaunchedEffect(lifecycleOwner, currentTab, preferences.performanceMode) {
+        if (currentTab == AppTab.EXAMS && preferences.performanceMode != com.example.data.PerformanceMode.LITE) {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    examTickMillis = System.currentTimeMillis()
+                    kotlinx.coroutines.delay(1_000L)
+                }
+            }
+        } else {
+            examTickMillis = nowMillis
+        }
+    }
 
     // Redirect out of Admin tab if admin status revokes
     LaunchedEffect(isAdmin, currentTab) {
@@ -777,7 +819,7 @@ private fun AuthenticatedAppShell(
 
                             AppTab.EXAMS -> ExamsScreen(
                                 examsState = examsState,
-                                nowMillis = nowMillis,
+                                nowMillis = if (preferences.performanceMode == com.example.data.PerformanceMode.LITE) nowMillis else examTickMillis,
                                 performanceMode = preferences.performanceMode,
                                 strings = strings
                             )

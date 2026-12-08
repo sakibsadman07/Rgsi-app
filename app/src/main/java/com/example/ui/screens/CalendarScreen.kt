@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -336,7 +337,7 @@ fun CalendarScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            items(selectedExams, key = { "cal_exam_${it.id}" }) { exam ->
+            items(selectedExams, key = { "cal_exam_${it.id}" }, contentType = { "cal_exam_card" }) { exam ->
                 val isDark = LocalAccentGradient.current.isDark
                 val color = DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
                 Surface(
@@ -349,48 +350,42 @@ fun CalendarScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
+                            .drawBehind {
+                                drawRect(
+                                    color = color,
+                                    size = Size(6.dp.toPx(), size.height)
+                                )
+                            }
+                            .padding(start = 20.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(6.dp)
-                                .fillMaxHeight()
-                                .background(color)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(subjectBadgeBg(color, isDark)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(subjectBadgeBg(color, isDark)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.School,
-                                    contentDescription = exam.subject,
-                                    tint = subjectBadgeFg(color, isDark),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = exam.subject,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)} • ${LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.School,
+                                contentDescription = exam.subject,
+                                tint = subjectBadgeFg(color, isDark),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = exam.subject,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)} • ${LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -415,7 +410,13 @@ fun CalendarScreen(
                 )
             }
             items(selectedClasses, key = { "cal_cls_${it.id}" }) { entry ->
-                RoutinePeriodCard(entry = entry, strings = strings)
+                val isSelectedToday = selectedIso == todayIso
+                RoutinePeriodCard(
+                    entry = entry,
+                    strings = strings,
+                    status = if (isSelectedToday) LocaleUtils.computeClassStatus(entry, nowMillis) else null,
+                    nowMillis = if (isSelectedToday) nowMillis else null
+                )
             }
         }
 

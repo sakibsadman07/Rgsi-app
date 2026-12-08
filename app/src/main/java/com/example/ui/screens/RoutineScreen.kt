@@ -185,13 +185,15 @@ fun RoutineScreen(
                         }
                     } else {
                         items(entries, key = { it.id }) { entry ->
-                            val liveStatus = if (selectedDay == todayDay) {
+                            val isViewingToday = selectedDay == todayDay
+                            val liveStatus = if (isViewingToday) {
                                 LocaleUtils.computeClassStatus(entry, nowMillis)
                             } else null
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,
                                 status = liveStatus,
+                                nowMillis = if (isViewingToday) nowMillis else null,
                                 showBreakdownDefault = entry.isCombined
                             )
                         }

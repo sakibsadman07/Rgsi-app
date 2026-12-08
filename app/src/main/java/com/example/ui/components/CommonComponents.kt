@@ -1,8 +1,17 @@
 package com.example.ui.components
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,10 +22,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,16 +34,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FreeBreakfast
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,10 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -136,8 +151,13 @@ fun RgsiLogoBadge(
 }
 
 /**
- * Clean, eye-friendly subtle gradient + faint surveying contour arcs & grid crosshairs.
- * Automatically disabled in Lite performance mode for maximum efficiency.
+ * Ultra-lightweight theme background optimized for low-end Android devices:
+ * - Static subtle diagonal gradient & faint surveying contour arcs are cached via `drawWithCache`
+ *   (ZERO per-frame shader allocations).
+ * - At most ONE slow background animation, read strictly inside `graphicsLayer`
+ *   (`translationX`/`translationY`/`alpha` only — zero recompositions & zero layout shifts).
+ * - Automatically disabled in Lite mode, when system reduced-motion is enabled
+ *   (`ANIMATOR_DURATION_SCALE == 0`), or on low-RAM Android devices.
  */
 @Composable
 fun RgsiPatternBackground(
@@ -145,84 +165,121 @@ fun RgsiPatternBackground(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val context = LocalContext.current
     val accent = LocalAccentGradient.current
     val baseBg = MaterialTheme.colorScheme.background
     val isDark = accent.isDark
 
-    val bgModifier = if (accent.isLiteMode) {
-        modifier.background(baseBg)
-    } else {
-        val topTint = accent.start.copy(alpha = if (isDark) 0.11f else 0.07f)
-        val bottomTint = accent.end.copy(alpha = if (isDark) 0.08f else 0.05f)
-        val lineColor = accent.start.copy(alpha = if (isDark) 0.085f else 0.065f)
-        val crossColor = accent.end.copy(alpha = if (isDark) 0.07f else 0.05f)
-        modifier
-            .background(baseBg)
-            .drawBehind {
-                // Soft diagonal ambient wash
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(topTint, Color.Transparent, bottomTint),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height)
-                    )
-                )
-
-                // Faint surveying topographic concentric rings (top-right)
-                val trCenter = Offset(size.width * 0.94f, size.height * 0.08f)
-                val ringStroke = Stroke(width = 1.dp.toPx())
-                listOf(0.22f, 0.34f, 0.46f, 0.58f).forEach { factor ->
-                    drawCircle(
-                        color = lineColor,
-                        radius = size.minDimension * factor,
-                        center = trCenter,
-                        style = ringStroke
-                    )
-                }
-
-                // Faint bottom-left contour arcs
-                val blCenter = Offset(size.width * 0.06f, size.height * 0.92f)
-                listOf(0.20f, 0.33f, 0.46f).forEach { factor ->
-                    drawCircle(
-                        color = crossColor,
-                        radius = size.minDimension * factor,
-                        center = blCenter,
-                        style = ringStroke
-                    )
-                }
-
-                // Subtle survey coordinate crosshairs grid
-                val step = 56.dp.toPx()
-                val arm = 3.dp.toPx()
-                val crossStroke = 0.8.dp.toPx()
-                var y = step * 0.6f
-                while (y < size.height) {
-                    var x = step * 0.6f
-                    while (x < size.width) {
-                        drawLine(
-                            color = crossColor,
-                            start = Offset(x - arm, y),
-                            end = Offset(x + arm, y),
-                            strokeWidth = crossStroke
-                        )
-                        drawLine(
-                            color = crossColor,
-                            start = Offset(x, y - arm),
-                            end = Offset(x, y + arm),
-                            strokeWidth = crossStroke
-                        )
-                        x += step
-                    }
-                    y += step
-                }
-            }
+    val disableMotionForDevice = remember(context) {
+        val reducedMotion = try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val isLowRam = am?.isLowRamDevice == true
+        reducedMotion || isLowRam
     }
 
+    if (accent.isLiteMode) {
+        Box(
+            modifier = modifier.background(baseBg),
+            contentAlignment = contentAlignment,
+            content = content
+        )
+        return
+    }
+
+    val topTint = accent.start.copy(alpha = if (isDark) 0.13f else 0.08f)
+    val bottomTint = accent.end.copy(alpha = if (isDark) 0.10f else 0.06f)
+    val lineColor = accent.start.copy(alpha = if (isDark) 0.075f else 0.055f)
+    val orbColor = accent.start.copy(alpha = if (isDark) 0.16f else 0.10f)
+    val staticOrbColor = accent.end.copy(alpha = if (isDark) 0.11f else 0.07f)
+
     Box(
-        modifier = bgModifier,
-        contentAlignment = contentAlignment,
-        content = content
-    )
+        modifier = modifier
+            .background(baseBg)
+            .drawWithCache {
+                // Pre-compute gradient brushes ONCE per size/theme change
+                val ambientBrush = Brush.linearGradient(
+                    colors = listOf(topTint, Color.Transparent, bottomTint),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+                val staticOrbCenter = Offset(size.width * 0.14f, size.height * 0.84f)
+                val staticOrbRadius = size.minDimension * 0.62f
+                val staticOrbBrush = Brush.radialGradient(
+                    colors = listOf(staticOrbColor, Color.Transparent),
+                    center = staticOrbCenter,
+                    radius = staticOrbRadius
+                )
+                val trCenter = Offset(size.width * 0.94f, size.height * 0.08f)
+                val ringStroke = Stroke(width = 1.dp.toPx())
+                val radii = floatArrayOf(
+                    size.minDimension * 0.24f,
+                    size.minDimension * 0.38f,
+                    size.minDimension * 0.52f
+                )
+                onDrawBehind {
+                    drawRect(brush = ambientBrush)
+                    drawCircle(
+                        brush = staticOrbBrush,
+                        radius = staticOrbRadius,
+                        center = staticOrbCenter
+                    )
+                    for (r in radii) {
+                        drawCircle(
+                            color = lineColor,
+                            radius = r,
+                            center = trCenter,
+                            style = ringStroke
+                        )
+                    }
+                }
+            },
+        contentAlignment = contentAlignment
+    ) {
+        // Single lightweight GPU-only ambient drift (transform + opacity only, 0 recompositions/frame)
+        if (!disableMotionForDevice) {
+            val transition = rememberInfiniteTransition(label = "rgsi_bg_single")
+            val progressState = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 22_000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "bg_drift"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = progressState.value
+                        translationX = (p - 0.5f) * 36.dp.toPx()
+                        translationY = (0.5f - p) * 28.dp.toPx()
+                        alpha = 0.78f + (p * 0.22f)
+                    }
+                    .drawWithCache {
+                        val center = Offset(size.width * 0.82f, size.height * 0.16f)
+                        val radius = size.minDimension * 0.64f
+                        val brush = Brush.radialGradient(
+                            colors = listOf(orbColor, Color.Transparent),
+                            center = center,
+                            radius = radius
+                        )
+                        onDrawBehind {
+                            drawCircle(brush = brush, radius = radius, center = center)
+                        }
+                    }
+            )
+        }
+        content()
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -232,6 +289,7 @@ fun RoutinePeriodCard(
     strings: AppStrings,
     modifier: Modifier = Modifier,
     status: ClassStatus? = null,
+    nowMillis: Long? = null,
     showBreakdownDefault: Boolean = false
 ) {
     val accent = LocalAccentGradient.current
@@ -239,6 +297,14 @@ fun RoutinePeriodCard(
     var expanded by remember(entry.id) { mutableStateOf(showBreakdownDefault) }
     val subSlots = remember(entry.startPeriod, entry.endPeriod) {
         LocaleUtils.subPeriodBreakdown(entry)
+    }
+    val minuteBucket = nowMillis?.div(60_000L)
+    val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
+        if (nowMillis != null && !entry.freePeriod && status != null && status != ClassStatus.FINISHED) {
+            LocaleUtils.computeClassCountdown(entry, nowMillis)
+        } else {
+            null
+        }
     }
 
     if (entry.freePeriod) {
@@ -327,27 +393,23 @@ fun RoutinePeriodCard(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (accent.isDark || accent.isLiteMode) 0.dp else 1.5.dp,
+        shadowElevation = if (accent.isLiteMode || accent.isDark) 0.dp else 1.5.dp,
         border = BorderStroke(if (status == ClassStatus.LIVE) 1.5.dp else 1.dp, borderColor)
     ) {
-        Row(
+        // Draw 6.dp left subject-color accent stripe in DrawScope to avoid IntrinsicSize.Min double-measure
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
+                .drawBehind {
+                    drawRect(
+                        color = subjectColor,
+                        topLeft = Offset.Zero,
+                        size = Size(6.dp.toPx(), size.height)
+                    )
+                }
+                .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Crisp subject-color left accent stripe
-            Box(
-                modifier = Modifier
-                    .width(6.dp)
-                    .fillMaxHeight()
-                    .background(subjectColor)
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
                 // Top metadata row: period badge + duration + status chip (wraps cleanly on narrow screens)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -400,15 +462,36 @@ fun RoutinePeriodCard(
                     }
                 }
 
-                // Subject title
-                Text(
-                    text = entry.subject,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                // Subject title with small subject-color highlight dot
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(subjectColor)
+                    )
+                    Text(
+                        text = entry.subject,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Live / Upcoming local-time countdown pill (hidden when Finished)
+                if (countdown != null) {
+                    ClassCountdownPill(
+                        countdown = countdown,
+                        subjectColor = subjectColor,
+                        strings = strings
+                    )
+                }
 
                 // Time + Room row
                 FlowRow(
@@ -479,7 +562,6 @@ fun RoutinePeriodCard(
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -549,6 +631,59 @@ fun MetaIconText(
 }
 
 @Composable
+fun ClassCountdownPill(
+    countdown: LocaleUtils.ClassCountdown,
+    subjectColor: Color,
+    strings: AppStrings,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalAccentGradient.current.isDark
+    val bg = if (countdown.isLive) {
+        if (isDark) StatusLiveBgDark else StatusLiveBg
+    } else {
+        subjectBadgeBg(subjectColor, isDark)
+    }
+    val fg = if (countdown.isLive) {
+        if (isDark) StatusLiveFgDark else StatusLiveFg
+    } else {
+        subjectBadgeFg(subjectColor, isDark)
+    }
+    val icon = if (countdown.isLive) Icons.Outlined.Timer else Icons.Outlined.HourglassTop
+    val label = if (countdown.isLive) {
+        strings.endsInLabel(countdown.remainingMinutes)
+    } else {
+        strings.startsInLabel(countdown.remainingMinutes)
+    }
+
+    Surface(
+        modifier = modifier.testTag(if (countdown.isLive) "live_countdown_pill" else "upcoming_countdown_pill"),
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(0.6.dp, fg.copy(alpha = if (isDark) 0.42f else 0.25f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 fun StatusBadge(
     status: ClassStatus,
     strings: AppStrings
@@ -580,19 +715,32 @@ fun StatusBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (status == ClassStatus.LIVE) {
-                Box(
+            when (status) {
+                ClassStatus.LIVE -> Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(fg)
+                )
+                ClassStatus.UPCOMING -> Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(12.dp)
+                )
+                ClassStatus.FINISHED -> Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(12.dp)
                 )
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = fg
+                color = fg,
+                maxLines = 1
             )
         }
     }
