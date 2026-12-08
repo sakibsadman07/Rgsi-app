@@ -30,7 +30,10 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.ViewWeek
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -123,15 +126,23 @@ private fun AppRoot() {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var dismissedUpdateBuild by remember { mutableStateOf<Int?>(null) }
+    var dismissedDialogBuild by remember { mutableStateOf<Int?>(null) }
+    val rootLifecycleOwner = LocalLifecycleOwner.current
 
-    // Silent startup update check, throttled to at most once every 6 hours
-    LaunchedEffect(Unit) {
-        val now = System.currentTimeMillis()
-        if (prefsRepo.shouldAutoCheckUpdate(now)) {
-            val result = AppUpdateChecker.checkForUpdate()
-            prefsRepo.recordUpdateCheck(now)
-            if (result is UpdateCheckState.Available) {
-                updateState = result
+    // Check once immediately on cold app launch, then gently on foreground resume if >= 10 min elapsed
+    LaunchedEffect(rootLifecycleOwner) {
+        var isColdStart = true
+        rootLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val now = System.currentTimeMillis()
+            if (isColdStart || prefsRepo.shouldAutoCheckUpdate(now)) {
+                isColdStart = false
+                val result = AppUpdateChecker.checkForUpdate()
+                if (result !is UpdateCheckState.Failed) {
+                    prefsRepo.recordUpdateCheck(System.currentTimeMillis())
+                }
+                if (result is UpdateCheckState.Available) {
+                    updateState = result
+                }
             }
         }
     }
@@ -140,10 +151,13 @@ private fun AppRoot() {
         scope.launch {
             updateState = UpdateCheckState.Checking
             val result = AppUpdateChecker.checkForUpdate()
-            prefsRepo.recordUpdateCheck(System.currentTimeMillis())
+            if (result !is UpdateCheckState.Failed) {
+                prefsRepo.recordUpdateCheck(System.currentTimeMillis())
+            }
             updateState = result
             if (result is UpdateCheckState.Available) {
                 dismissedUpdateBuild = null
+                dismissedDialogBuild = null
             }
         }
     }
@@ -151,6 +165,10 @@ private fun AppRoot() {
     val visibleBannerUpdate: AppUpdateInfo? = (updateState as? UpdateCheckState.Available)?.info?.takeIf {
         it.buildNumber != dismissedUpdateBuild
     }
+    val visibleDialogUpdate: AppUpdateInfo? = (updateState as? UpdateCheckState.Available)?.info?.takeIf {
+        it.buildNumber != dismissedDialogBuild
+    }
+    val rootStrings = remember(preferences.language) { AppStrings(preferences.language) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -186,6 +204,67 @@ private fun AppRoot() {
                     onSignedOut = { currentUser = null }
                 )
             }
+        }
+
+        // Front-page automatic pop-up when a newer release APK is available
+        if (visibleDialogUpdate != null) {
+            AlertDialog(
+                onDismissRequest = { dismissedDialogBuild = visibleDialogUpdate.buildNumber },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Outlined.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        text = rootStrings.updateBannerTitle,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = rootStrings.updateBannerSubtitle(
+                                newVer = visibleDialogUpdate.versionName,
+                                currentVer = AppUpdateChecker.currentVersionName
+                            ),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (visibleDialogUpdate.notes.isNotBlank()) {
+                            Text(
+                                text = visibleDialogUpdate.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            dismissedDialogBuild = visibleDialogUpdate.buildNumber
+                            AppUpdateChecker.openReleaseInBrowser(context, visibleDialogUpdate.downloadUrl)
+                        },
+                        modifier = Modifier.testTag("update_dialog_download_btn")
+                    ) {
+                        Text(rootStrings.updateDownloadBtn)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { dismissedDialogBuild = visibleDialogUpdate.buildNumber },
+                        modifier = Modifier.testTag("update_dialog_later_btn")
+                    ) {
+                        Text(rootStrings.updateLaterBtn)
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

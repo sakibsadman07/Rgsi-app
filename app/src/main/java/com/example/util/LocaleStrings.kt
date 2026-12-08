@@ -579,6 +579,7 @@ class AppStrings(val lang: AppLanguage) {
     // App Updates (GitHub Releases)
     val updateBannerTitle = if (bn) "নতুন আপডেট এসেছে" else "New update available"
     val updateDownloadBtn = if (bn) "আপডেট ডাউনলোড" else "Download"
+    val updateLaterBtn = if (bn) "পরে" else "Later"
     val updateDismissDesc = if (bn) "বন্ধ করুন" else "Dismiss"
     val updateSectionLabel = if (bn) "অ্যাপ ভার্সন ও আপডেট" else "App version & updates"
     val updateCheckBtn = if (bn) "আপডেট চেক করুন" else "Check for updates"

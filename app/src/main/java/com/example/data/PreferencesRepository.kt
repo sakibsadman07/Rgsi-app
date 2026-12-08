@@ -98,7 +98,7 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun shouldAutoCheckUpdate(nowMillis: Long, minIntervalMs: Long = 6L * 60L * 60L * 1000L): Boolean {
+    suspend fun shouldAutoCheckUpdate(nowMillis: Long, minIntervalMs: Long = 10L * 60L * 1000L): Boolean {
         val last = context.rgsiPrefsDataStore.data.first()[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
         return nowMillis - last >= minIntervalMs
     }
