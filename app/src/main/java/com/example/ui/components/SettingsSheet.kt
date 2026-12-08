@@ -143,13 +143,64 @@ fun SettingsSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            // Department selector
+            // Teacher View (Optional — institute-wide searchable picker)
+            var showTeacherPicker by remember { mutableStateOf(false) }
+            val currentTeacher = remember(teachersInDepartment, preferences.selectedTeacherId) {
+                preferences.selectedTeacherId?.let { tid ->
+                    teachersInDepartment.firstOrNull { it.id == tid && it.active }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = strings.teacherViewLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { showTeacherPicker = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_choose_teacher_button")
+                    ) {
+                        Text(
+                            text = currentTeacher?.displayLabel ?: strings.chooseTeacherBtn,
+                            maxLines = 1
+                        )
+                    }
+                    if (currentTeacher != null) {
+                        TextButton(
+                            onClick = { onSelectTeacher(null) },
+                            modifier = Modifier.testTag("settings_teacher_none")
+                        ) {
+                            Text(strings.clearSelection)
+                        }
+                    }
+                }
+            }
+
+            if (showTeacherPicker) {
+                TeacherPickerDialog(
+                    teachers = teachersInDepartment,
+                    selectedTeacherId = preferences.selectedTeacherId,
+                    strings = strings,
+                    onSelect = { picked -> onSelectTeacher(picked.id) },
+                    onClear = { onSelectTeacher(null) },
+                    onDismiss = { showTeacherPicker = false }
+                )
+            }
+
+            // Department selector (tapping switches to Student view for that department)
             val activeDepartments = remember(departments) {
                 departments
                     .filter { it.active }
                     .sortedWith(compareBy<DepartmentEntry> { it.displayOrder }.thenBy { it.nameEn.lowercase() })
             }
-            val currentDeptId = preferences.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+            val currentDeptId = preferences.selectedDepartmentId
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = strings.departmentLabel,
@@ -162,7 +213,7 @@ fun SettingsSheet(
                 ) {
                     activeDepartments.forEach { dept ->
                         FilterChip(
-                            selected = currentDeptId == dept.id,
+                            selected = currentTeacher == null && currentDeptId == dept.id,
                             onClick = { onSelectDepartment(dept.id) },
                             label = {
                                 Text(dept.displayLabel(includeBengali = strings.lang == AppLanguage.BN))
@@ -171,48 +222,6 @@ fun SettingsSheet(
                             modifier = Modifier.testTag("settings_dept_${dept.id}")
                         )
                     }
-                }
-            }
-
-            // Optional Teacher View filter
-            val activeTeachers = remember(teachersInDepartment) {
-                teachersInDepartment
-                    .filter { it.active }
-                    .sortedBy { it.name.lowercase() }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = strings.teacherViewLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = preferences.selectedTeacherId == null,
-                        onClick = { onSelectTeacher(null) },
-                        label = { Text(strings.teacherViewOff) },
-                        colors = chipColors,
-                        modifier = Modifier.testTag("settings_teacher_none")
-                    )
-                    activeTeachers.forEach { teacher ->
-                        FilterChip(
-                            selected = preferences.selectedTeacherId == teacher.id,
-                            onClick = { onSelectTeacher(teacher.id) },
-                            label = { Text(teacher.displayLabel) },
-                            colors = chipColors,
-                            modifier = Modifier.testTag("settings_teacher_${teacher.id}")
-                        )
-                    }
-                }
-                if (activeTeachers.isEmpty()) {
-                    Text(
-                        text = strings.noTeachersInDept,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 

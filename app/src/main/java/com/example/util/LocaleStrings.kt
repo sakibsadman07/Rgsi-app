@@ -636,5 +636,39 @@ class AppStrings(val lang: AppLanguage) {
     val adminInactiveLabel = if (bn) "নিষ্ক্রিয় (Inactive)" else "Inactive"
     val adminDisplayOrderLabel = if (bn) "Display Order" else "Display Order"
     val adminFilterDeptLabel = if (bn) "Department অনুযায়ী দেখুন:" else "Managing department:"
+
+    // Institute-wide Teacher Setup & Cross-Department Teacher Schedule
+    val setupHeroSubtitle = if (bn)
+        "প্রথমবার সেটআপ — Teacher হিসেবে অথবা Department বেছে নিয়ে শিক্ষার্থী হিসেবে শুরু করুন।"
+    else
+        "First-time setup — start as a Teacher or choose your Department as a student."
+    val setupTeacherHint = if (bn)
+        "Teacher বেছে নিলে সব department-এর রুটিন থেকে আপনার সব ক্লাস দেখাবে। তখন Department নির্বাচন বাধ্যতামূলক নয়।"
+    else
+        "Pick a teacher to view all their classes across every department. Department selection is optional when a teacher is selected."
+    val chooseTeacherBtn = if (bn) "Choose a teacher" else "Choose a teacher"
+    val changeTeacherBtn = if (bn) "Change teacher" else "Change teacher"
+    val continueWithoutTeacher = if (bn) "Continue without teacher" else "Continue without teacher"
+    val continueAsTeacherBtn = if (bn) "Teacher Schedule দেখুন" else "View Teacher Schedule"
+    val searchTeacherPlaceholder = if (bn) "শিক্ষকের নাম বা কোড লিখুন (যেমন: ANA)" else "Search teacher name or code (e.g. ANA)"
+    val noMatchingTeacher = if (bn) "কোনো teacher পাওয়া যায়নি।" else "No matching teacher found."
+    val teacherScheduleTitle = if (bn) "Teacher Schedule" else "Teacher Schedule"
+    val teacherNoScheduleFound = if (bn) "এই teacher-এর কোনো class schedule পাওয়া যায়নি" else "No class schedule found for this teacher"
+    val teacherNoScheduleDesc = if (bn) "কোনো department-এর রুটিনে এই teacher-এর ক্লাস এখনো যোগ করা হয়নি।" else "No classes are currently assigned to this teacher in any department routine."
+    val viewModeToday = if (bn) "Today" else "Today"
+    val viewModeFullWeek = if (bn) "Full Week" else "Full Week"
+    val filterAllDays = if (bn) "সব দিন" else "All"
+    val studentDeptViewBtn = if (bn) "Student / Department view" else "Student / Department view"
+    val infoNotAdded = if (bn) "তথ্য যোগ করা হয়নি" else "Not added yet"
+    val selectDeptToContinue = if (bn) "Student view-এর জন্য একটি Department নির্বাচন করুন" else "Select a Department for student view"
+    val deptOptionalWhenTeacher = if (bn) "ঐচ্ছিক — Teacher নির্বাচিত আছে" else "Optional — Teacher selected"
+    val orDividerLabel = if (bn) "অথবা (শিক্ষার্থী হিসেবে)" else "OR (Student View)"
+    val clearSelection = if (bn) "বাদ দিন" else "Clear"
+    fun teacherStatsSummary(classCount: Int, periodCount: Int, deptCount: Int): String = if (bn) {
+        "${LocaleUtils.num(classCount, lang)}টি ক্লাস • ${LocaleUtils.num(periodCount, lang)} পিরিয়ড • ${LocaleUtils.num(deptCount, lang)}টি বিভাগ"
+    } else {
+        "$classCount classes • $periodCount periods • $deptCount dept(s)"
+    }
 }
+
 

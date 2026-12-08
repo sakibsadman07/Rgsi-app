@@ -171,6 +171,27 @@ data class TeacherEntry(
 ) {
     val displayLabel: String
         get() = if (abbreviation.isNotBlank()) "$name ($abbreviation)" else name
+
+    val identityKey: String
+        get() {
+            val cleanName = name.trim().lowercase()
+            val cleanAbbr = abbreviation.trim().uppercase()
+            return if (cleanAbbr.isNotEmpty()) "$cleanName|$cleanAbbr" else cleanName
+        }
+
+    companion object {
+        /** Deduplicates active teachers across departments by full name + abbreviation. */
+        fun deduplicateActive(teachers: List<TeacherEntry>): List<TeacherEntry> {
+            val seen = LinkedHashMap<String, TeacherEntry>()
+            teachers
+                .filter { it.active && it.name.isNotBlank() }
+                .sortedWith(compareBy<TeacherEntry> { it.name.lowercase() }.thenBy { it.abbreviation.lowercase() })
+                .forEach { t ->
+                    seen.putIfAbsent(t.identityKey, t)
+                }
+            return seen.values.toList()
+        }
+    }
 }
 
 @Immutable

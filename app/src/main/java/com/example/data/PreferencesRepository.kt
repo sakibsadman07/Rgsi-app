@@ -116,11 +116,15 @@ class PreferencesRepository(private val context: Context) {
         context.rgsiPrefsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = nowMillis }
     }
 
-    suspend fun completeSetup(departmentId: String, teacherId: String?) {
-        val cleanDept = departmentId.trim()
+    suspend fun completeSetup(departmentId: String?, teacherId: String?) {
+        val cleanDept = departmentId?.trim()?.takeIf { it.isNotEmpty() }
         val cleanTeacher = teacherId?.trim()?.takeIf { it.isNotEmpty() }
         context.rgsiPrefsDataStore.edit { prefs ->
-            prefs[Keys.SELECTED_DEPARTMENT_ID] = cleanDept
+            if (cleanDept == null) {
+                prefs.remove(Keys.SELECTED_DEPARTMENT_ID)
+            } else {
+                prefs[Keys.SELECTED_DEPARTMENT_ID] = cleanDept
+            }
             if (cleanTeacher == null) {
                 prefs.remove(Keys.SELECTED_TEACHER_ID)
             } else {

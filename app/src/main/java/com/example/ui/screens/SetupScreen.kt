@@ -1,15 +1,10 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.expandVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,18 +23,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +54,7 @@ import com.example.data.DepartmentEntry
 import com.example.data.TeacherEntry
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RgsiPatternBackground
+import com.example.ui.components.TeacherPickerDialog
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
@@ -67,18 +63,18 @@ import com.example.ui.theme.frostedGlassBorder
 import com.example.util.AppStrings
 
 /**
- * First-time onboarding setup screen shown once until the user picks a department.
- * Also supports an optional Teacher View selection for the chosen department.
- * Selection is persisted locally in DataStore so restarts remember the choice without prompting again.
+ * First-time onboarding setup screen shown once until the user picks EITHER:
+ * 1) A Teacher (Teacher View Optional — placed ABOVE Department selection; department is NOT required), OR
+ * 2) Continues without a teacher and picks a Department for student routine view.
+ * Selection is persisted in DataStore so reopening the app skips setup.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
     departments: List<DepartmentEntry>,
     teachers: List<TeacherEntry>,
     strings: AppStrings,
     onToggleLanguage: () -> Unit,
-    onComplete: (departmentId: String, teacherId: String?) -> Unit
+    onComplete: (departmentId: String?, teacherId: String?) -> Unit
 ) {
     val accent = LocalAccentGradient.current
     val activeDepartments = remember(departments) {
@@ -87,15 +83,11 @@ fun SetupScreen(
             .sortedWith(compareBy<DepartmentEntry> { it.displayOrder }.thenBy { it.nameEn.lowercase() })
     }
 
+    var selectedTeacher by remember { mutableStateOf<TeacherEntry?>(null) }
     var selectedDeptId by remember { mutableStateOf<String?>(null) }
-    var selectedTeacherId by remember { mutableStateOf<String?>(null) }
+    var showTeacherPicker by remember { mutableStateOf(false) }
 
-    val teachersInSelectedDept = remember(teachers, selectedDeptId) {
-        val deptId = selectedDeptId ?: return@remember emptyList()
-        teachers
-            .filter { it.active && it.departmentId == deptId }
-            .sortedBy { it.name.lowercase() }
-    }
+    val canContinue = selectedTeacher != null || selectedDeptId != null
 
     val pillFill = when {
         accent.isLiteMode -> MaterialTheme.colorScheme.surfaceVariant
@@ -167,11 +159,11 @@ fun SetupScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                        .padding(horizontal = 20.dp, vertical = 22.dp),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RgsiLogoBadge(size = 64.dp, contentDescription = strings.appTitle)
+                    RgsiLogoBadge(size = 58.dp, contentDescription = strings.appTitle)
                     Text(
                         text = strings.appTitle,
                         style = MaterialTheme.typography.headlineSmall,
@@ -184,45 +176,208 @@ fun SetupScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = strings.setupTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = strings.setupSubtitle,
+                        text = strings.setupHeroSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
-            // Step 1: Department cards
+            // 1. TEACHER VIEW (OPTIONAL) — placed ABOVE Department selection
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = FrostedCardShape,
+                color = if (selectedTeacher != null) {
+                    if (accent.isDark) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.50f)
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                } else {
+                    frostedCardFill(accent.isDark, accent.isLiteMode, strong = true)
+                },
+                border = BorderStroke(
+                    width = if (selectedTeacher != null) 1.8.dp else 1.1.dp,
+                    color = if (selectedTeacher != null) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        frostedGlassBorder(accent.isDark, accent.isLiteMode)
+                    }
+                ),
+                shadowElevation = 0.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonSearch,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = strings.setupTeacherStepTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = strings.setupTeacherHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (selectedTeacher != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (accent.isDark) 0.45f else 0.90f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = selectedTeacher!!.displayLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { showTeacherPicker = true },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("setup_choose_teacher_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PersonSearch,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (selectedTeacher != null) strings.changeTeacherBtn else strings.chooseTeacherBtn,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (selectedTeacher != null) {
+                        TextButton(
+                            onClick = { selectedTeacher = null },
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .testTag("setup_continue_without_teacher_button")
+                        ) {
+                            Text(
+                                text = strings.continueWithoutTeacher,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "• ${strings.continueWithoutTeacher} ↓",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .testTag("setup_continue_without_teacher_hint")
+                        )
+                    }
+                }
+            }
+
+            // Divider between Teacher View & Student Department selection
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f))
+                Text(
+                    text = strings.orDividerLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f))
+            }
+
+            // 2. DEPARTMENT SELECTION (below Teacher View; optional if Teacher is chosen!)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.School,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = strings.departmentLabel,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.School,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.departmentLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (selectedTeacher != null) {
+                        Text(
+                            text = strings.deptOptionalWhenTeacher,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 activeDepartments.forEach { dept ->
@@ -247,10 +402,10 @@ fun SetupScreen(
                             .fillMaxWidth()
                             .clip(FrostedCardShape)
                             .clickable {
-                                if (selectedDeptId != dept.id) {
-                                    selectedDeptId = dept.id
-                                    // Clear teacher selection when switching department
-                                    selectedTeacherId = null
+                                selectedDeptId = if (selectedDeptId == dept.id && selectedTeacher != null) {
+                                    null
+                                } else {
+                                    dept.id
                                 }
                             }
                             .testTag("setup_dept_${dept.id}"),
@@ -263,7 +418,7 @@ fun SetupScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                                .padding(horizontal = 18.dp, vertical = 15.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -271,7 +426,7 @@ fun SetupScreen(
                                 imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                                 contentDescription = null,
                                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(23.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -301,104 +456,16 @@ fun SetupScreen(
                 }
             }
 
-            // Step 2: Optional Teacher View (appears once a department is chosen)
-            AnimatedVisibility(
-                visible = selectedDeptId != null,
-                enter = fadeIn() + expandVertically()
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = FrostedCardShape,
-                    color = frostedCardFill(accent.isDark, accent.isLiteMode),
-                    border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode)),
-                    shadowElevation = 0.dp
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = strings.setupTeacherStepTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = strings.setupTeacherStepDesc,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        val chipColors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedTeacherId == null,
-                                onClick = { selectedTeacherId = null },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Groups,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(strings.fullDepartmentRoutine) },
-                                colors = chipColors,
-                                modifier = Modifier.testTag("setup_teacher_none")
-                            )
-                            teachersInSelectedDept.forEach { teacher ->
-                                FilterChip(
-                                    selected = selectedTeacherId == teacher.id,
-                                    onClick = { selectedTeacherId = teacher.id },
-                                    label = { Text(teacher.displayLabel) },
-                                    colors = chipColors,
-                                    modifier = Modifier.testTag("setup_teacher_${teacher.id}")
-                                )
-                            }
-                        }
-
-                        if (teachersInSelectedDept.isEmpty()) {
-                            Text(
-                                text = strings.noTeachersInDept,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
             Spacer(Modifier.height(4.dp))
 
-            // Continue Button
+            // Primary Continue button (enabled when Teacher OR Department is chosen)
             Button(
                 onClick = {
-                    val deptId = selectedDeptId ?: return@Button
-                    onComplete(deptId, selectedTeacherId)
+                    if (canContinue) {
+                        onComplete(selectedDeptId, selectedTeacher?.id)
+                    }
                 },
-                enabled = selectedDeptId != null,
+                enabled = canContinue,
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -410,7 +477,7 @@ fun SetupScreen(
                     .testTag("setup_continue_button")
             ) {
                 Text(
-                    text = strings.setupContinueBtn,
+                    text = if (selectedTeacher != null) strings.continueAsTeacherBtn else strings.setupContinueBtn,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -422,7 +489,18 @@ fun SetupScreen(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
         }
+    }
+
+    if (showTeacherPicker) {
+        TeacherPickerDialog(
+            teachers = teachers,
+            selectedTeacherId = selectedTeacher?.id,
+            strings = strings,
+            onSelect = { picked -> selectedTeacher = picked },
+            onClear = { selectedTeacher = null },
+            onDismiss = { showTeacherPicker = false }
+        )
     }
 }

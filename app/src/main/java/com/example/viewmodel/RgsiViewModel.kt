@@ -158,15 +158,17 @@ class RgsiViewModel(
         combine(rawRoutineState, teachersState, preferences) { raw, tState, prefs ->
             when (raw) {
                 is UiState.Success -> {
-                    val deptId = prefs.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
-                    val deptItems = raw.data.items.filter { it.departmentId == deptId }
                     val teachers = (tState as? UiState.Success)?.data?.items.orEmpty()
                     val selectedTeacher = prefs.selectedTeacherId?.let { tid ->
-                        teachers.firstOrNull { it.id == tid && it.departmentId == deptId }
+                        teachers.firstOrNull { it.id == tid && it.active }
                     }
                     val filtered = if (selectedTeacher != null) {
-                        deptItems.filter { it.matchesTeacher(selectedTeacher) }
-                    } else deptItems
+                        // Teacher View: search across ALL departments' real routine entries
+                        raw.data.items.filter { it.matchesTeacher(selectedTeacher) }
+                    } else {
+                        val deptId = prefs.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+                        raw.data.items.filter { it.departmentId == deptId }
+                    }
                     UiState.Success(raw.data.copy(items = filtered))
                 }
                 else -> raw
@@ -302,22 +304,17 @@ class RgsiViewModel(
         viewModelScope.launch { prefsRepo.setCustomColorHex(hex) }
     }
 
-    fun completeSetup(departmentId: String, teacherId: String?) {
+    fun completeSetup(departmentId: String?, teacherId: String?) {
         viewModelScope.launch { prefsRepo.completeSetup(departmentId, teacherId) }
     }
 
     /**
-     * Switches department and automatically clears the previous teacher selection
-     * if that teacher does not exist in the new department's active teacher list.
+     * Switches department for student view and clears teacher view so the user
+     * immediately views the chosen department's routine.
      */
-    fun selectDepartment(departmentId: String) {
+    fun selectDepartment(departmentId: String, clearTeacher: Boolean = true) {
         viewModelScope.launch {
-            val currentTeacherId = preferences.value.selectedTeacherId
-            val allTeachers = (teachersState.value as? UiState.Success)?.data?.items.orEmpty()
-            val existsInNewDept = currentTeacherId != null && allTeachers.any {
-                it.id == currentTeacherId && it.departmentId == departmentId && it.active
-            }
-            prefsRepo.setSelectedDepartment(departmentId, clearTeacher = !existsInNewDept)
+            prefsRepo.setSelectedDepartment(departmentId, clearTeacher = clearTeacher)
         }
     }
 
