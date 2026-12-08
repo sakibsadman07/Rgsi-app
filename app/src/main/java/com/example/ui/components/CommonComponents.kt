@@ -7,16 +7,11 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +44,6 @@ import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Timer
@@ -60,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,14 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -133,8 +125,8 @@ fun Modifier.frostedGlassSheen(isDark: Boolean, isLiteMode: Boolean): Modifier {
 }
 
 /**
- * Displays the exact uploaded RGSI INSIDER institute emblem without stretching,
- * placed inside a clean white circular badge with a graceful fallback icon if unavailable.
+ * Displays the bundled RGSI INSIDER institute emblem without stretching,
+ * placed inside a clean white circular badge (zero elevation shadow overhead).
  */
 @Composable
 fun RgsiLogoBadge(
@@ -142,56 +134,35 @@ fun RgsiLogoBadge(
     modifier: Modifier = Modifier,
     contentDescription: String = "RGSI INSIDER logo"
 ) {
-    val context = LocalContext.current
-    val hasLogoDrawable = remember(context) {
-        try {
-            context.resources.getResourceTypeName(R.drawable.rgsi_logo) == "drawable"
-        } catch (_: Exception) {
-            false
-        }
-    }
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    val badgeBorder = remember(borderColor) { BorderStroke(1.dp, borderColor) }
+    val innerPad = remember(size) { (size.value * 0.08f).dp }
+
     Surface(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = Color.White,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        shadowElevation = 1.dp
+        border = badgeBorder,
+        shadowElevation = 0.dp
     ) {
-        Box(
+        Image(
+            painter = painterResource(id = R.drawable.rgsi_logo),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding((size.value * 0.08f).dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (hasLogoDrawable) {
-                Image(
-                    painter = painterResource(id = R.drawable.rgsi_logo),
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.School,
-                    contentDescription = contentDescription,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(size * 0.56f)
-                )
-            }
-        }
+                .fillMaxSize()
+                .padding(innerPad)
+        )
     }
 }
 
 /**
- * Theme-aware visual wallpaper background using the optimized bundled light & dark artwork:
+ * Theme-aware visual wallpaper background using the optimized `drawable-nodpi` artwork:
  * - Dark theme: deep midnight navy with layered cobalt corner waves (`bg_dark_waves`).
  * - Light theme: sky-blue geometric vertical capsules & floating rings (`bg_light_geo`).
- * - Soft atmospheric veil guarantees high readability for frosted glass cards on top.
- * - At most ONE ultra-light GPU-only specular drift (`transform` + `opacity` only),
- *   automatically disabled in Lite mode, system reduced-motion, or low-RAM Android devices.
+ * - Merges the atmospheric contrast veil and subtle top-right ambient highlight into a
+ *   single cached `drawWithCache` pass on the Image (eliminates extra layout nodes,
+ *   cuts full-screen overdraw, and avoids per-frame infinite GPU wakeups during 90Hz+ scroll).
  */
 @Composable
 fun RgsiPatternBackground(
@@ -199,100 +170,54 @@ fun RgsiPatternBackground(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val context = LocalContext.current
     val accent = LocalAccentGradient.current
-    val baseBg = MaterialTheme.colorScheme.background
     val isDark = accent.isDark
+    val isLite = accent.isLiteMode
     val bgDrawableRes = if (isDark) R.drawable.bg_dark_waves else R.drawable.bg_light_geo
-
-    val disableMotionForDevice = remember(context) {
-        val reducedMotion = try {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) == 0f
-        } catch (_: Exception) {
-            false
-        }
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val isLowRam = am?.isLowRamDevice == true
-        reducedMotion || isLowRam
+    val veilColor = if (isDark) {
+        Color(0xFF030829).copy(alpha = 0.14f)
+    } else {
+        Color.White.copy(alpha = 0.16f)
+    }
+    val orbColor = if (isDark) {
+        Color(0xFF2563EB).copy(alpha = 0.13f)
+    } else {
+        Color.White.copy(alpha = 0.20f)
     }
 
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val isInForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-
     Box(
-        modifier = modifier.background(baseBg),
+        modifier = modifier,
         contentAlignment = contentAlignment
     ) {
         Image(
             painter = painterResource(id = bgDrawableRes),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Subtle contrast veil so the artwork shines cleanly beneath frosted glass cards
-        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    if (isDark) {
-                        Color(0xFF030829).copy(alpha = 0.14f)
-                    } else {
-                        Color.White.copy(alpha = 0.16f)
-                    }
-                )
-        )
-
-        // Single lightweight GPU-only ambient glow (transform + opacity only, 0 recompositions/frame).
-        // Pauses automatically when app goes to background, in Lite mode, reduced-motion, or low-RAM devices.
-        if (isInForeground && !accent.isLiteMode && !disableMotionForDevice) {
-            val orbColor = if (isDark) {
-                Color(0xFF2563EB).copy(alpha = 0.14f)
-            } else {
-                Color.White.copy(alpha = 0.22f)
-            }
-            val transition = rememberInfiniteTransition(label = "rgsi_bg_single")
-            val progressState = transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 22_000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "bg_drift"
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = progressState.value
-                        translationX = (p - 0.5f) * 32.dp.toPx()
-                        translationY = (0.5f - p) * 24.dp.toPx()
-                        alpha = 0.75f + (p * 0.25f)
-                    }
-                    .drawWithCache {
-                        val center = Offset(size.width * 0.80f, size.height * 0.18f)
-                        val radius = size.minDimension * 0.58f
-                        val brush = Brush.radialGradient(
+                .drawWithCache {
+                    val glowCenter = Offset(size.width * 0.80f, size.height * 0.18f)
+                    val glowRadius = size.minDimension * 0.58f
+                    val glowBrush = if (!isLite) {
+                        Brush.radialGradient(
                             colors = listOf(orbColor, Color.Transparent),
-                            center = center,
-                            radius = radius
+                            center = glowCenter,
+                            radius = glowRadius
                         )
-                        onDrawBehind {
-                            drawCircle(brush = brush, radius = radius, center = center)
+                    } else null
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(color = veilColor)
+                        if (glowBrush != null) {
+                            drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
                         }
                     }
-            )
-        }
+                }
+        )
         content()
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoutinePeriodCard(
     entry: RoutineEntry,
@@ -303,10 +228,29 @@ fun RoutinePeriodCard(
     showBreakdownDefault: Boolean = false
 ) {
     val accent = LocalAccentGradient.current
-    val subjectColor = DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
+    val subjectColor = remember(entry.subject, entry.subjectColorHex) {
+        DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
+    }
     var expanded by remember(entry.id) { mutableStateOf(showBreakdownDefault) }
     val subSlots = remember(entry.startPeriod, entry.endPeriod) {
         LocaleUtils.subPeriodBreakdown(entry)
+    }
+    val periodText = remember(entry.startPeriod, entry.endPeriod, strings.lang) {
+        LocaleUtils.periodLabel(entry, strings.lang)
+    }
+    val durationText = remember(entry.startPeriod, entry.endPeriod, strings.lang) {
+        LocaleUtils.durationLabel(entry, strings.lang)
+    }
+    val timeRangeText = remember(entry.startTime, entry.endTime, strings.lang) {
+        LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)
+    }
+    val roomText = remember(entry.room, strings.room, strings.lang) {
+        if (entry.room.isNotBlank()) "${strings.room}: ${LocaleUtils.localizeDigits(entry.room, strings.lang)}" else null
+    }
+    val teacherLabel = remember(entry.teacher, entry.teacherCode) {
+        if (entry.teacher.isNotBlank()) {
+            if (entry.teacherCode.isNotBlank()) "${entry.teacher} (${entry.teacherCode})" else entry.teacher
+        } else null
     }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
@@ -317,14 +261,18 @@ fun RoutinePeriodCard(
         }
     }
 
+    val cardFill = frostedCardFill(accent.isDark, accent.isLiteMode)
+
     if (entry.freePeriod) {
+        val freeBorderColor = frostedGlassBorder(accent.isDark, accent.isLiteMode)
+        val freeBorder = remember(freeBorderColor) { BorderStroke(1.dp, freeBorderColor) }
         Surface(
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("free_period_card_${entry.id}"),
             shape = FrostedCardShape,
-            color = frostedCardFill(accent.isDark, accent.isLiteMode),
-            border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+            color = cardFill,
+            border = freeBorder
         ) {
             Row(
                 modifier = Modifier
@@ -354,14 +302,17 @@ fun RoutinePeriodCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = LocaleUtils.periodLabel(entry, strings.lang),
+                            text = periodText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                         Text(
-                            text = "• ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
+                            text = "• $timeRangeText",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(Modifier.height(2.dp))
@@ -384,13 +335,20 @@ fun RoutinePeriodCard(
         return
     }
 
-    val borderColor = if (status == ClassStatus.LIVE) {
+    val isLive = status == ClassStatus.LIVE
+    val borderColor = if (isLive) {
         if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.82f) else StatusLiveFg.copy(alpha = 0.72f)
     } else {
         frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
     }
-    val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
-    val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
+    val cardBorder = remember(isLive, borderColor) {
+        BorderStroke(if (isLive) 1.5.dp else 1.1.dp, borderColor)
+    }
+    val badgeBg = remember(subjectColor, accent.isDark) { subjectBadgeBg(subjectColor, accent.isDark) }
+    val badgeFg = remember(subjectColor, accent.isDark) { subjectBadgeFg(subjectColor, accent.isDark) }
+    val badgeBorder = remember(subjectColor, accent.isDark) {
+        BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
+    }
 
     Surface(
         modifier = modifier
@@ -402,60 +360,64 @@ fun RoutinePeriodCard(
                 } else Modifier
             ),
         shape = FrostedCardShape,
-        color = frostedCardFill(accent.isDark, accent.isLiteMode),
+        color = cardFill,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
-        border = BorderStroke(if (status == ClassStatus.LIVE) 1.5.dp else 1.1.dp, borderColor)
+        border = cardBorder
     ) {
-        // Draw frosted glass specular sheen + 6.dp left subject-color accent stripe in DrawScope
+        // Cached frosted glass specular sheen + 6.dp left subject-color accent stripe
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .drawBehind {
-                    drawRect(
-                        color = subjectColor,
-                        topLeft = Offset.Zero,
-                        size = Size(6.dp.toPx(), size.height)
-                    )
+                .drawWithCache {
+                    val stripeSize = Size(6.dp.toPx(), size.height)
+                    onDrawBehind {
+                        drawRect(
+                            color = subjectColor,
+                            topLeft = Offset.Zero,
+                            size = stripeSize
+                        )
+                    }
                 }
                 .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-                // Top metadata row: period badge + duration + status chip (wraps cleanly on narrow screens)
+            // Single-pass top metadata row: period badge + duration + status chip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FlowRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = badgeBg,
+                        border = badgeBorder
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = badgeBg,
-                            border = BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
-                        ) {
-                            Text(
-                                text = LocaleUtils.periodLabel(entry, strings.lang),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = badgeFg,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
                         Text(
-                            text = LocaleUtils.durationLabel(entry, strings.lang),
+                            text = periodText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeFg,
                             maxLines = 1,
-                            modifier = Modifier.align(Alignment.CenterVertically)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
+                    Text(
+                        text = durationText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
+                if (status != null || entry.isCombined) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -473,67 +435,70 @@ fun RoutinePeriodCard(
                         }
                     }
                 }
+            }
 
-                // Subject title with small subject-color highlight dot
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(subjectColor)
-                    )
-                    Text(
-                        text = entry.subject,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            // Subject title with small subject-color highlight dot
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(subjectColor)
+                )
+                Text(
+                    text = entry.subject,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-                // Live / Upcoming local-time countdown pill (hidden when Finished)
-                if (countdown != null) {
-                    ClassCountdownPill(
-                        countdown = countdown,
-                        subjectColor = subjectColor,
-                        strings = strings
-                    )
-                }
+            // Live / Upcoming local-time countdown pill (hidden when Finished)
+            if (countdown != null) {
+                ClassCountdownPill(
+                    countdown = countdown,
+                    subjectColor = subjectColor,
+                    strings = strings
+                )
+            }
 
-                // Time + Room row
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+            // Single-pass Time + Room row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MetaIconText(
+                    icon = Icons.Outlined.Schedule,
+                    text = timeRangeText
+                )
+                if (roomText != null) {
                     MetaIconText(
-                        icon = Icons.Outlined.Schedule,
-                        text = LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)
+                        icon = Icons.Outlined.MeetingRoom,
+                        text = roomText,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (entry.room.isNotBlank()) {
-                        MetaIconText(
-                            icon = Icons.Outlined.MeetingRoom,
-                            text = "${strings.room}: ${LocaleUtils.localizeDigits(entry.room, strings.lang)}"
-                        )
-                    }
                 }
+            }
 
-                // Teacher + Note row
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            // Single-pass Teacher + Note row
+            if (teacherLabel != null || !entry.note.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (entry.teacher.isNotBlank()) {
-                        val teacherLabel = if (entry.teacherCode.isNotBlank()) {
-                            "${entry.teacher} (${entry.teacherCode})"
-                        } else entry.teacher
+                    if (teacherLabel != null) {
                         MetaIconText(
                             icon = Icons.Outlined.Person,
-                            text = teacherLabel
+                            text = teacherLabel,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                     }
                     if (!entry.note.isNullOrBlank()) {
@@ -555,25 +520,27 @@ fun RoutinePeriodCard(
                                 Text(
                                     text = entry.note,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
                 }
+            }
 
-                // Combined 45-min slot breakdown
-                if (entry.isCombined && subSlots.isNotEmpty()) {
-                    if (accent.isLiteMode) {
-                        if (expanded) {
-                            SubPeriodBreakdownChips(subSlots, subjectColor, strings)
-                        }
-                    } else {
-                        AnimatedVisibility(visible = expanded) {
-                            SubPeriodBreakdownChips(subSlots, subjectColor, strings)
-                        }
+            // Combined 45-min slot breakdown
+            if (entry.isCombined && subSlots.isNotEmpty()) {
+                if (accent.isLiteMode) {
+                    if (expanded) {
+                        SubPeriodBreakdownChips(subSlots, subjectColor, strings)
+                    }
+                } else {
+                    AnimatedVisibility(visible = expanded) {
+                        SubPeriodBreakdownChips(subSlots, subjectColor, strings)
                     }
                 }
+            }
         }
     }
 }
@@ -622,9 +589,11 @@ private fun SubPeriodBreakdownChips(
 fun MetaIconText(
     icon: ImageVector,
     text: String,
+    modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -637,7 +606,9 @@ fun MetaIconText(
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
-            color = tint
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -901,6 +872,7 @@ fun CreditFooter(
     }
 }
 
+@Immutable
 data class FloatingGlassNavItem(
     val route: String,
     val label: String,
@@ -993,15 +965,30 @@ fun FloatingGlassBottomBar(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
+        val haloColor = if (isDark) Color(0x42000614) else Color(0x1C0F2942)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
                 .height(66.dp)
+                .then(
+                    if (isLite) Modifier else Modifier.drawWithCache {
+                        val cr = CornerRadius(32.dp.toPx(), 32.dp.toPx())
+                        val yOff = 3.dp.toPx()
+                        onDrawBehind {
+                            drawRoundRect(
+                                color = haloColor,
+                                topLeft = Offset(0f, yOff),
+                                size = size,
+                                cornerRadius = cr
+                            )
+                        }
+                    }
+                )
                 .testTag("floating_glass_bottom_bar"),
             shape = dockShape,
             color = dockFill,
-            shadowElevation = if (isLite) 2.dp else if (isDark) 8.dp else 12.dp,
+            shadowElevation = 0.dp,
             border = BorderStroke(1.25.dp, outerRimBrush)
         ) {
             Row(
@@ -1202,16 +1189,31 @@ fun FloatingGlassTopBar(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        val haloColor = if (isDark) Color(0x38000614) else Color(0x180F2942)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
                 .height(60.dp)
+                .then(
+                    if (isLite) Modifier else Modifier.drawWithCache {
+                        val cr = CornerRadius(28.dp.toPx(), 28.dp.toPx())
+                        val yOff = 2.5.dp.toPx()
+                        onDrawBehind {
+                            drawRoundRect(
+                                color = haloColor,
+                                topLeft = Offset(0f, yOff),
+                                size = size,
+                                cornerRadius = cr
+                            )
+                        }
+                    }
+                )
                 .testTag("floating_glass_top_bar"),
             shape = barShape,
             color = barFill,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = if (isLite) 2.dp else if (isDark) 6.dp else 10.dp,
+            shadowElevation = 0.dp,
             border = BorderStroke(1.25.dp, outerRimBrush)
         ) {
             Row(

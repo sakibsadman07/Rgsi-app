@@ -91,6 +91,24 @@ fun RoutineScreen(
         chipRowState.animateScrollToItem((idx - 1).coerceAtLeast(0))
     }
 
+    val accent = LocalAccentGradient.current
+    val loadedItems = (routineState as? UiState.Success)?.data?.items
+    val selectedDayEntries = remember(loadedItems, selectedDay) {
+        loadedItems
+            ?.filter { it.dayOfWeek.equals(selectedDay.key, ignoreCase = true) }
+            ?.sortedBy { it.startPeriod }
+            .orEmpty()
+    }
+    val isViewingToday = selectedDay == todayDay
+    val minuteBucket = nowMillis / 60_000L
+    val liveStatuses = remember(selectedDayEntries, isViewingToday, minuteBucket) {
+        if (isViewingToday) {
+            selectedDayEntries.associate { it.id to LocaleUtils.computeClassStatus(it, nowMillis) }
+        } else emptyMap()
+    }
+    val chipFill = frostedCardFill(accent.isDark, accent.isLiteMode)
+    val chipBorderColor = frostedGlassBorder(accent.isDark, accent.isLiteMode)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -103,7 +121,7 @@ fun RoutineScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(ClassDay.entries, key = { it.key }) { day ->
+            items(ClassDay.entries, key = { it.key }, contentType = { "day_chip" }) { day ->
                 val isSelected = day == selectedDay
                 val isToday = day == todayDay
                 FilterChip(
@@ -128,7 +146,7 @@ fun RoutineScreen(
                     },
                     shape = RoundedCornerShape(14.dp),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = frostedCardFill(LocalAccentGradient.current.isDark, LocalAccentGradient.current.isLiteMode),
+                        containerColor = chipFill,
                         labelColor = MaterialTheme.colorScheme.onSurface,
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -136,7 +154,7 @@ fun RoutineScreen(
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = frostedGlassBorder(LocalAccentGradient.current.isDark, LocalAccentGradient.current.isLiteMode),
+                        borderColor = chipBorderColor,
                         selectedBorderColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier.testTag("routine_day_chip_${day.key.lowercase()}")
@@ -296,12 +314,8 @@ fun RoutineScreen(
                         }
                     }
 
-                    val entries = snap.items
-                        .filter { it.dayOfWeek.equals(selectedDay.key, ignoreCase = true) }
-                        .sortedBy { it.startPeriod }
-
-                    if (selectedDay.isWeekend || entries.isEmpty()) {
-                        item(key = "weekend_empty") {
+                    if (selectedDay.isWeekend || selectedDayEntries.isEmpty()) {
+                        item(key = "weekend_empty", contentType = "empty") {
                             EmptyStateCard(
                                 title = strings.weekendTitle,
                                 subtitle = strings.weekendDesc,
@@ -310,15 +324,11 @@ fun RoutineScreen(
                             )
                         }
                     } else {
-                        items(entries, key = { it.id }, contentType = { "routine_card" }) { entry ->
-                            val isViewingToday = selectedDay == todayDay
-                            val liveStatus = if (isViewingToday) {
-                                LocaleUtils.computeClassStatus(entry, nowMillis)
-                            } else null
+                        items(selectedDayEntries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,
-                                status = liveStatus,
+                                status = if (isViewingToday) liveStatuses[entry.id] else null,
                                 nowMillis = if (isViewingToday) nowMillis else null,
                                 showBreakdownDefault = entry.isCombined
                             )

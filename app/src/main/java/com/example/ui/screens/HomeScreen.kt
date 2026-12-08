@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -120,9 +121,9 @@ fun HomeScreen(
     val todayCal = remember(currentMinuteBucket) {
         Calendar.getInstance().apply { timeInMillis = nowMillis }
     }
-    val todayDay = ClassDay.fromCalendarDay(todayCal.get(Calendar.DAY_OF_WEEK))
-    val todayDateText = LocaleUtils.formatCalendarDate(todayCal, strings.lang)
-    val todayWeekdayText = LocaleUtils.dayName(todayDay, strings.lang)
+    val todayDay = remember(todayCal) { ClassDay.fromCalendarDay(todayCal.get(Calendar.DAY_OF_WEEK)) }
+    val todayDateText = remember(todayCal, strings.lang) { LocaleUtils.formatCalendarDate(todayCal, strings.lang) }
+    val todayWeekdayText = remember(todayDay, strings.lang) { LocaleUtils.dayName(todayDay, strings.lang) }
 
     // Allows user to peek back at today's finished classes after 1:15 PM
     var showTodayFinishedOverride by remember(todayDateText) { mutableStateOf(false) }
@@ -130,6 +131,11 @@ fun HomeScreen(
     val loadedRoutine = (routineState as? UiState.Success)?.data?.items
     val scheduleResolution = remember(currentMinuteBucket, loadedRoutine) {
         loadedRoutine?.let { LocaleUtils.resolveHomeSchedule(nowMillis, it) }
+    }
+    val todayStatuses = remember(scheduleResolution, currentMinuteBucket) {
+        if (scheduleResolution != null && scheduleResolution.isShowingToday) {
+            scheduleResolution.todayEntries.associate { it.id to LocaleUtils.computeClassStatus(it, nowMillis) }
+        } else emptyMap()
     }
 
     LazyColumn(
@@ -140,7 +146,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Hero Date, Logo & Institute Banner (always shows TODAY's current date)
-        item(key = "hero") {
+        item(key = "hero", contentType = "hero") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -148,23 +154,21 @@ fun HomeScreen(
                     .background(accent.start)
             ) {
                 if (!accent.isLiteMode) {
+                    val heroStart = accent.start.copy(alpha = 0.86f)
+                    val heroEnd = accent.end.copy(alpha = 0.58f)
                     Image(
                         painter = painterResource(id = R.drawable.img_rgsi_hero_1796654017056),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        accent.start.copy(alpha = 0.86f),
-                                        accent.end.copy(alpha = 0.58f)
-                                    )
-                                )
-                            )
+                            .drawWithCache {
+                                val overlay = Brush.linearGradient(listOf(heroStart, heroEnd))
+                                onDrawWithContent {
+                                    drawContent()
+                                    drawRect(brush = overlay)
+                                }
+                            }
                     )
                 }
                 Column(
@@ -403,13 +407,12 @@ fun HomeScreen(
                 } else if (resolution.isShowingToday) {
                     // Active class day before 1:15 PM
                     val todayEntries = resolution.todayEntries
-                    val statuses = todayEntries.associate { it.id to LocaleUtils.computeClassStatus(it, nowMillis) }
 
                     items(todayEntries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                         RoutinePeriodCard(
                             entry = entry,
                             strings = strings,
-                            status = statuses[entry.id],
+                            status = todayStatuses[entry.id],
                             nowMillis = nowMillis
                         )
                     }
@@ -426,7 +429,7 @@ fun HomeScreen(
                     }
 
                     // Rollover explanation card keeping today's date distinct from routine's date
-                    item(key = "rollover_notice") {
+                    item(key = "rollover_notice", contentType = "rollover_notice") {
                         RolloverNoticeCard(
                             isWeekend = todayDay.isWeekend,
                             todayDateLine = "${strings.todayLabel}: $todayDateText ($todayWeekdayText)",
@@ -441,19 +444,18 @@ fun HomeScreen(
 
                     if (showTodayFinishedOverride && resolution.todayFinished) {
                         val todayEntries = resolution.todayEntries
-                        val statuses = todayEntries.associate { it.id to ClassStatus.FINISHED }
 
-                        items(todayEntries, key = { "today_${it.id}" }) { entry ->
+                        items(todayEntries, key = { "today_${it.id}" }, contentType = { "routine_card" }) { entry ->
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,
-                                status = statuses[entry.id]
+                                status = ClassStatus.FINISHED
                             )
                         }
                     } else {
                         val nextEntries = resolution.targetEntries
 
-                        items(nextEntries, key = { "next_${it.id}" }) { entry ->
+                        items(nextEntries, key = { "next_${it.id}" }, contentType = { "routine_card" }) { entry ->
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,

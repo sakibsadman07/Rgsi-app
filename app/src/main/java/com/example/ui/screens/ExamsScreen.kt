@@ -31,9 +31,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -183,9 +184,19 @@ private fun ExamCard(
     strings: AppStrings
 ) {
     val accent = LocalAccentGradient.current
-    val subjectColor = DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
-    val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
-    val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
+    val subjectColor = remember(exam.subject, exam.subjectColorHex) {
+        DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
+    }
+    val badgeBg = remember(subjectColor, accent.isDark) { subjectBadgeBg(subjectColor, accent.isDark) }
+    val badgeFg = remember(subjectColor, accent.isDark) { subjectBadgeFg(subjectColor, accent.isDark) }
+    val cardBorderColor = frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
+    val cardBorder = remember(cardBorderColor) { BorderStroke(1.1.dp, cardBorderColor) }
+    val badgeBorder = remember(subjectColor, accent.isDark) {
+        BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
+    }
+    val codeHeaderText = remember(index, exam.subjectCode, strings.code, strings.lang) {
+        "#${LocaleUtils.num(index, strings.lang)} • ${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}"
+    }
     val countdown = LocaleUtils.computeExamCountdown(exam, nowMillis)
 
     Surface(
@@ -196,22 +207,22 @@ private fun ExamCard(
         color = frostedCardFill(accent.isDark, accent.isLiteMode),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
-        border = BorderStroke(
-            1.1.dp,
-            frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
-        )
+        border = cardBorder
     ) {
         val stripeColor = if (countdown.isCompleted) subjectColor.copy(alpha = 0.45f) else subjectColor
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .drawBehind {
-                    drawRect(
-                        color = stripeColor,
-                        topLeft = Offset.Zero,
-                        size = Size(6.dp.toPx(), size.height)
-                    )
+                .drawWithCache {
+                    val stripeSize = Size(6.dp.toPx(), size.height)
+                    onDrawBehind {
+                        drawRect(
+                            color = stripeColor,
+                            topLeft = Offset.Zero,
+                            size = stripeSize
+                        )
+                    }
                 }
                 .padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -225,10 +236,10 @@ private fun ExamCard(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = badgeBg,
-                            border = BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
+                            border = badgeBorder
                         ) {
                             Text(
-                                text = "#${LocaleUtils.num(index, strings.lang)} • ${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}",
+                                text = codeHeaderText,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = badgeFg,

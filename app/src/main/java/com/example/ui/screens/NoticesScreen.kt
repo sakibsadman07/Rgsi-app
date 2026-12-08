@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,7 +95,7 @@ fun NoticesScreen(
                         )
                     }
                 } else {
-                    items(snap.items, key = { it.id }) { notice ->
+                    items(snap.items, key = { it.id }, contentType = { "notice_card" }) { notice ->
                         NoticeCard(notice = notice, strings = strings)
                     }
                 }
@@ -137,8 +138,11 @@ private fun NoticeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val publishedText = remember(notice.publishedDateIso, strings.lang) {
+                    LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang)
+                }
                 Text(
-                    text = LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang),
+                    text = publishedText,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

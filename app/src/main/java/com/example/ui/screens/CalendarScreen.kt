@@ -94,7 +94,29 @@ fun CalendarScreen(
     val allExams = (examsState as? UiState.Success)?.data?.items.orEmpty()
 
     val examsByDate = remember(allExams) { allExams.groupBy { it.dateIso } }
-    val routineByDay = remember(allRoutine) { allRoutine.groupBy { it.dayOfWeek.uppercase() } }
+    val examDotColorsByDate = remember(examsByDate) {
+        examsByDate.mapValues { (_, list) ->
+            list.take(3).map { DefaultScheduleData.resolveSubjectColor(it.subject, it.subjectColorHex) }
+        }
+    }
+    val routineByDay = remember(allRoutine) {
+        allRoutine.groupBy { it.dayOfWeek.uppercase() }
+            .mapValues { (_, list) -> list.sortedBy { it.startPeriod } }
+    }
+    val weekdayDotColors = remember(routineByDay) {
+        ClassDay.entries.associateWith { day ->
+            if (day.isWeekend) {
+                emptyList()
+            } else {
+                routineByDay[day.key].orEmpty()
+                    .filter { !it.freePeriod }
+                    .map { DefaultScheduleData.resolveSubjectColorHex(it.subject, it.subjectColorHex) }
+                    .distinct()
+                    .take(3)
+                    .map { com.example.data.parseHexColor(it) }
+            }
+        }
+    }
 
     // Calendar grid cells (Sunday-first week matching Bangladesh academic week)
     val firstDayCal = remember(visibleYear, visibleMonth) {
@@ -112,10 +134,8 @@ fun CalendarScreen(
     }
     val selectedDayOfWeek = ClassDay.fromCalendarDay(selectedCal.get(Calendar.DAY_OF_WEEK))
     val selectedExams = examsByDate[selectedIso].orEmpty()
-    val selectedClasses = if (selectedDayOfWeek.isWeekend) {
-        emptyList()
-    } else {
-        routineByDay[selectedDayOfWeek.key].orEmpty().sortedBy { it.startPeriod }
+    val selectedClasses = remember(selectedDayOfWeek, routineByDay) {
+        if (selectedDayOfWeek.isWeekend) emptyList() else routineByDay[selectedDayOfWeek.key].orEmpty()
     }
 
     LazyColumn(
@@ -233,27 +253,14 @@ fun CalendarScreen(
                                 } else {
                                     val cellIso = LocaleUtils.toIsoDate(visibleYear, visibleMonth, dayNum)
                                     val cellDay = ClassDay.entries[c]
-                                    val dayExams = examsByDate[cellIso].orEmpty()
-                                    val dayClasses = if (cellDay.isWeekend) {
-                                        emptyList()
-                                    } else {
-                                        routineByDay[cellDay.key].orEmpty().filter { !it.freePeriod }
-                                    }
+                                    val examDots = examDotColorsByDate[cellIso]
                                     val isSelected = cellIso == selectedIso
                                     val isToday = cellIso == todayIso
-                                    val hasExam = dayExams.isNotEmpty()
-
+                                    val hasExam = !examDots.isNullOrEmpty()
                                     val dotColors: List<Color> = if (hasExam) {
-                                        dayExams.take(3).map {
-                                            DefaultScheduleData.resolveSubjectColor(it.subject, it.subjectColorHex)
-                                        }
+                                        examDots!!
                                     } else {
-                                        dayClasses.map {
-                                            DefaultScheduleData.resolveSubjectColorHex(it.subject, it.subjectColorHex)
-                                        }
-                                            .distinct()
-                                            .take(3)
-                                            .map { com.example.data.parseHexColor(it) }
+                                        weekdayDotColors[cellDay].orEmpty()
                                     }
 
                                     Box(
@@ -432,7 +439,7 @@ fun CalendarScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            items(selectedClasses, key = { "cal_cls_${it.id}" }) { entry ->
+            items(selectedClasses, key = { "cal_cls_${it.id}" }, contentType = { "routine_card" }) { entry ->
                 val isSelectedToday = selectedIso == todayIso
                 RoutinePeriodCard(
                     entry = entry,

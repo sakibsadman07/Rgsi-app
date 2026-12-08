@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
@@ -83,23 +84,30 @@ enum class AppTab(val route: String) {
     ADMIN("admin")
 }
 
+@Immutable
 sealed class UiState<out T> {
+    @Immutable
     data object Loading : UiState<Nothing>()
+    @Immutable
     data class Success<T>(val data: T) : UiState<T>()
+    @Immutable
     data class Error(val message: String) : UiState<Nothing>()
 }
 
+@Immutable
 data class TeacherMeta(
     val name: String,
     val code: String
 )
 
+@Immutable
 data class SubjectMeta(
     val name: String,
     val colorHex: String,
     val defaultCode: String = ""
 )
 
+@Immutable
 data class GradientSwatch(
     val id: Int,
     val nameEn: String,
@@ -111,6 +119,7 @@ data class GradientSwatch(
     val secondaryColor: Color get() = parseHexColor(secondaryHex, Color(0xFF0284C7))
 }
 
+@Immutable
 data class UserPreferences(
     val language: AppLanguage = AppLanguage.EN,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -121,6 +130,7 @@ data class UserPreferences(
     val uiScale: Float = 1.0f
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class RoutineEntry(
@@ -147,6 +157,7 @@ data class RoutineEntry(
     val durationMinutes: Int get() = periodCount * 45
 }
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class ExamEntry(
@@ -164,6 +175,7 @@ data class ExamEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class NoticeEntry(
@@ -180,6 +192,7 @@ data class NoticeEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Immutable
 data class SyncSnapshot<T>(
     val items: List<T>,
     val isFromCache: Boolean,
