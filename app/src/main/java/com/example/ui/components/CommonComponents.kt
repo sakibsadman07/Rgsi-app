@@ -33,11 +33,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.EventBusy
@@ -49,9 +51,11 @@ import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -1123,3 +1127,205 @@ fun FloatingGlassBottomBar(
         }
     }
 }
+
+/**
+ * Floating transparent "Liquid Glass" top app bar housing the RGSI INSIDER emblem,
+ * title/semester subtitle, glass language toggle pill, and settings button.
+ * Styled to match [FloatingGlassBottomBar] with cached DrawScope gradients.
+ */
+@Composable
+fun FloatingGlassTopBar(
+    title: String,
+    subtitle: String,
+    logoContentDescription: String,
+    languageToggleLabel: String,
+    settingsContentDescription: String,
+    onToggleLanguage: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    showBackButton: Boolean = false,
+    onBackClick: () -> Unit = {}
+) {
+    val accent = LocalAccentGradient.current
+    val isDark = accent.isDark
+    val isLite = accent.isLiteMode
+    val barShape = RoundedCornerShape(28.dp)
+
+    val barFill = when {
+        isLite -> MaterialTheme.colorScheme.surface
+        isDark -> Color(0x88091633)
+        else -> Color(0x8CFFFFFF)
+    }
+
+    val outerRimBrush = remember(isDark, isLite) {
+        if (isLite) {
+            Brush.verticalGradient(
+                listOf(
+                    if (isDark) Color(0xFF2B4373) else Color(0xFFC5D8EC),
+                    if (isDark) Color(0xFF1F345C) else Color(0xFFC5D8EC)
+                )
+            )
+        } else if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.36f),
+                    Color.White.copy(alpha = 0.12f),
+                    Color(0xFF60A5FA).copy(alpha = 0.24f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.96f),
+                    Color.White.copy(alpha = 0.56f),
+                    Color(0xFFBAE6FD).copy(alpha = 0.70f)
+                )
+            )
+        }
+    }
+
+    val pillFill = when {
+        isLite -> MaterialTheme.colorScheme.surfaceVariant
+        isDark -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.68f)
+    }
+    val pillBorder = when {
+        isLite -> Color.Transparent
+        isDark -> Color.White.copy(alpha = 0.24f)
+        else -> Color.White.copy(alpha = 0.92f)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 720.dp)
+                .height(60.dp)
+                .testTag("floating_glass_top_bar"),
+            shape = barShape,
+            color = barFill,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = if (isLite) 2.dp else if (isDark) 6.dp else 10.dp,
+            border = BorderStroke(1.25.dp, outerRimBrush)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isLite) Modifier else Modifier.drawWithCache {
+                            val glassSheen = Brush.verticalGradient(
+                                colors = if (isDark) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.18f),
+                                        Color.White.copy(alpha = 0.04f),
+                                        Color(0xFF3B82F6).copy(alpha = 0.08f)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.58f),
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color(0xFFE0F2FE).copy(alpha = 0.26f)
+                                    )
+                                }
+                            )
+                            val rimLineColor = Color.White.copy(alpha = if (isDark) 0.28f else 0.78f)
+                            onDrawBehind {
+                                drawRect(brush = glassSheen)
+                                drawLine(
+                                    color = rimLineColor,
+                                    start = Offset(size.width * 0.08f, 1.5.dp.toPx()),
+                                    end = Offset(size.width * 0.92f, 1.5.dp.toPx()),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+                        }
+                    )
+                    .padding(start = if (showBackButton) 4.dp else 14.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showBackButton) {
+                    IconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier.testTag("admin_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RgsiLogoBadge(
+                        size = 34.dp,
+                        contentDescription = logoContentDescription
+                    )
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleLanguage)
+                        .testTag("topbar_language_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = pillFill,
+                        border = BorderStroke(0.9.dp, pillBorder)
+                    ) {
+                        Text(
+                            text = languageToggleLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag("topbar_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = settingsContentDescription,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

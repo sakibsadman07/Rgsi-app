@@ -404,30 +404,6 @@ fun HomeScreen(
                     // Active class day before 1:15 PM
                     val todayEntries = resolution.todayEntries
                     val statuses = todayEntries.associate { it.id to LocaleUtils.computeClassStatus(it, nowMillis) }
-                    val liveClass = todayEntries.firstOrNull { !it.freePeriod && statuses[it.id] == ClassStatus.LIVE }
-                    val nextClass = todayEntries.firstOrNull { !it.freePeriod && statuses[it.id] == ClassStatus.UPCOMING }
-                    val spotlight = liveClass ?: nextClass
-
-                    if (spotlight != null) {
-                        item(key = "spotlight") {
-                            SpotlightClassCard(
-                                entry = spotlight,
-                                isLive = liveClass != null,
-                                nowMillis = nowMillis,
-                                strings = strings
-                            )
-                        }
-                    }
-
-                    item(key = "today_header") {
-                        RoutineSectionHeader(
-                            title = strings.todaysClasses,
-                            badgeLabel = strings.todayLabel,
-                            dateLine = "${strings.showingRoutineFor}: $todayDateText ($todayWeekdayText)",
-                            actionText = strings.tabRoutine,
-                            onAction = onOpenRoutine
-                        )
-                    }
 
                     items(todayEntries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                         RoutinePeriodCard(
@@ -467,16 +443,6 @@ fun HomeScreen(
                         val todayEntries = resolution.todayEntries
                         val statuses = todayEntries.associate { it.id to ClassStatus.FINISHED }
 
-                        item(key = "finished_today_header") {
-                            RoutineSectionHeader(
-                                title = strings.todaysClasses,
-                                badgeLabel = strings.statusFinished,
-                                dateLine = "${strings.showingRoutineFor}: $todayDateText ($todayWeekdayText)",
-                                actionText = strings.tabRoutine,
-                                onAction = onOpenRoutine
-                            )
-                        }
-
                         items(todayEntries, key = { "today_${it.id}" }) { entry ->
                             RoutinePeriodCard(
                                 entry = entry,
@@ -486,27 +452,6 @@ fun HomeScreen(
                         }
                     } else {
                         val nextEntries = resolution.targetEntries
-                        val firstClass = nextEntries.firstOrNull { !it.freePeriod }
-                        if (firstClass != null) {
-                            item(key = "next_day_spotlight") {
-                                SpotlightClassCard(
-                                    entry = firstClass,
-                                    isLive = false,
-                                    headerOverride = "${strings.nextClass} • $rolloverBadge ($targetWeekdayText)",
-                                    strings = strings
-                                )
-                            }
-                        }
-
-                        item(key = "next_day_header") {
-                            RoutineSectionHeader(
-                                title = "$targetWeekdayText",
-                                badgeLabel = rolloverBadge,
-                                dateLine = "${strings.showingRoutineFor}: $targetDateText ($targetWeekdayText)",
-                                actionText = strings.tabRoutine,
-                                onAction = onOpenRoutine
-                            )
-                        }
 
                         items(nextEntries, key = { "next_${it.id}" }) { entry ->
                             RoutinePeriodCard(

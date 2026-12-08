@@ -63,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -87,6 +88,7 @@ import com.example.data.UserPreferences
 import com.example.notifications.ReminderScheduleResult
 import com.example.ui.components.FloatingGlassBottomBar
 import com.example.ui.components.FloatingGlassNavItem
+import com.example.ui.components.FloatingGlassTopBar
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RgsiPatternBackground
 import com.example.ui.components.SettingsSheet
@@ -385,116 +387,63 @@ private fun GuestAppShell(
         )
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 680.dp
+    RgsiPatternBackground(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 680.dp
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                CenterAlignedTopAppBar(
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            RgsiLogoBadge(
-                                size = 30.dp,
-                                contentDescription = strings.appTitle
-                            )
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    text = strings.appTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = strings.semesterLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                topBar = {
+                    FloatingGlassTopBar(
+                        title = strings.appTitle,
+                        subtitle = strings.semesterLabel,
+                        logoContentDescription = strings.appTitle,
+                        languageToggleLabel = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
+                        settingsContentDescription = strings.settingsTitle,
+                        onToggleLanguage = {
+                            scope.launch {
+                                val next = if (preferences.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+                                prefsRepo.setLanguage(next)
                             }
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    val next = if (preferences.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
-                                    prefsRepo.setLanguage(next)
-                                }
-                            },
-                            modifier = Modifier.testTag("topbar_language_toggle")
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showSettings = true },
-                            modifier = Modifier.testTag("topbar_settings_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = strings.settingsTitle,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                )
-            }
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding())
-                ) {
-                if (useRail) {
-                    NavigationRail(
-                        modifier = Modifier.fillMaxHeight(),
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        navItems.forEach { dest ->
-                            val selected = currentTab == dest.tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { currentTab = dest.tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label) }
-                            )
-                        }
-                    }
+                        },
+                        onOpenSettings = { showSettings = true }
+                    )
                 }
-                RgsiPatternBackground(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding())
+                    ) {
+                    if (useRail) {
+                        NavigationRail(
+                            modifier = Modifier.fillMaxHeight(),
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                        ) {
+                            navItems.forEach { dest ->
+                                val selected = currentTab == dest.tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { currentTab = dest.tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label) }
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -557,6 +506,7 @@ private fun GuestAppShell(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
+                }
                 }
             }
         }
@@ -697,126 +647,62 @@ private fun AuthenticatedAppShell(
         )
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 680.dp
+    RgsiPatternBackground(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 680.dp
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                CenterAlignedTopAppBar(
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    navigationIcon = {
-                        if (currentTab == AppTab.ADMIN) {
-                            IconButton(
-                                onClick = { currentTab = AppTab.HOME },
-                                modifier = Modifier.testTag("admin_back_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back"
-                                )
-                            }
-                        }
-                    },
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            RgsiLogoBadge(
-                                size = 30.dp,
-                                contentDescription = strings.appTitle
-                            )
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Text(
-                                    text = if (currentTab == AppTab.ADMIN) strings.adminTitle else strings.appTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = strings.semesterLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = { vm.toggleLanguage() },
-                            modifier = Modifier.testTag("topbar_language_toggle")
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showSettings = true },
-                            modifier = Modifier.testTag("topbar_settings_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = strings.settingsTitle,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                )
-            }
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding())
-                ) {
-                if (useRail && currentTab != AppTab.ADMIN) {
-                    NavigationRail(
-                        modifier = Modifier.fillMaxHeight(),
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        navItems.forEach { dest ->
-                            val selected = currentTab == dest.tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { currentTab = dest.tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label) }
-                            )
-                        }
-                    }
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                topBar = {
+                    FloatingGlassTopBar(
+                        title = if (currentTab == AppTab.ADMIN) strings.adminTitle else strings.appTitle,
+                        subtitle = strings.semesterLabel,
+                        logoContentDescription = strings.appTitle,
+                        languageToggleLabel = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
+                        settingsContentDescription = strings.settingsTitle,
+                        onToggleLanguage = { vm.toggleLanguage() },
+                        onOpenSettings = { showSettings = true },
+                        showBackButton = currentTab == AppTab.ADMIN,
+                        onBackClick = { currentTab = AppTab.HOME }
+                    )
                 }
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding())
+                    ) {
+                    if (useRail && currentTab != AppTab.ADMIN) {
+                        NavigationRail(
+                            modifier = Modifier.fillMaxHeight(),
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                        ) {
+                            navItems.forEach { dest ->
+                                val selected = currentTab == dest.tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { currentTab = dest.tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label) }
+                                )
+                            }
+                        }
+                    }
 
-                RgsiPatternBackground(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -910,6 +796,7 @@ private fun AuthenticatedAppShell(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
+                }
                 }
             }
         }
