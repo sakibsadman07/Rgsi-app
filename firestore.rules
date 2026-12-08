@@ -82,6 +82,8 @@ service cloud.firestore {
         isValidTime(data.startTime) &&
         isValidTime(data.endTime) &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        (!('subjectCode' in data) || data.subjectCode == null || (data.subjectCode is string && data.subjectCode.size() <= 24)) &&
+        (!('semester' in data) || data.semester == null || (data.semester is string && data.semester.size() <= 60)) &&
         isValidHexColor(data.subjectColorHex) &&
         data.teacher is string && data.teacher.size() <= 100 &&
         data.teacherCode is string && data.teacherCode.size() <= 16 &&
@@ -203,8 +205,8 @@ service cloud.firestore {
           'freePeriod', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'scope', 'departmentId', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
-          'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
+          'scope', 'departmentId', 'semester', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'subject', 'subjectCode', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
           'note', 'freePeriod', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidRoutineEntry(incoming()) &&
@@ -216,8 +218,8 @@ service cloud.firestore {
         incoming().scope == existing().scope &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'departmentId', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
-          'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
+          'departmentId', 'semester', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'subject', 'subjectCode', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
           'note', 'freePeriod', 'updatedBy', 'updatedAt'
         ]) &&
         isAdmin();

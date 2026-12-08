@@ -10,28 +10,36 @@ object DefaultScheduleData {
     const val CREDIT_URL = "https://sakibsadman.xyz/"
     const val BOOTSTRAP_ADMIN_EMAIL = "sakib.sadman.jim@gmail.com"
     const val DEFAULT_DEPARTMENT_ID = "photogrammetry"
+    const val SURVEYING_DEPARTMENT_ID = "surveying"
 
     val defaultDepartments: List<DepartmentEntry> = listOf(
         DepartmentEntry(
-            id = "photogrammetry",
+            id = SURVEYING_DEPARTMENT_ID,
+            nameEn = "Surveying",
+            nameBn = "সার্ভেয়িং",
+            active = true,
+            displayOrder = 1
+        ),
+        DepartmentEntry(
+            id = DEFAULT_DEPARTMENT_ID,
             nameEn = "Photogrammetry",
             nameBn = "ফটোগ্রামেট্রি",
             active = true,
-            displayOrder = 1
+            displayOrder = 2
         ),
         DepartmentEntry(
             id = "land_resources",
             nameEn = "Land Resources",
             nameBn = "ল্যান্ড রিসোর্সেস",
             active = true,
-            displayOrder = 2
+            displayOrder = 3
         ),
         DepartmentEntry(
             id = "geoinformatics",
             nameEn = "Geoinformatics",
             nameBn = "জিওইনফরমেটিক্স",
             active = true,
-            displayOrder = 3
+            displayOrder = 4
         )
     )
 
@@ -45,6 +53,17 @@ object DefaultScheduleData {
     )
 
     val defaultTeachers: List<TeacherEntry> = listOf(
+        // Surveying teachers (strictly scoped to Surveying)
+        TeacherEntry(id = "surv_msh", departmentId = SURVEYING_DEPARTMENT_ID, name = "Md. Sharful Hassan", abbreviation = "MSH", active = true),
+        TeacherEntry(id = "surv_sr", departmentId = SURVEYING_DEPARTMENT_ID, name = "Md. Shahinur Rahman", abbreviation = "SR", active = true),
+        TeacherEntry(id = "surv_ans", departmentId = SURVEYING_DEPARTMENT_ID, name = "Abdur Nur Sardar", abbreviation = "ANS", active = true),
+        TeacherEntry(id = "surv_sh", departmentId = SURVEYING_DEPARTMENT_ID, name = "Md. Saruar Hossain", abbreviation = "SH", active = true),
+        TeacherEntry(id = "surv_at", departmentId = SURVEYING_DEPARTMENT_ID, name = "Md. Ataur Rahman", abbreviation = "AT", active = true),
+        TeacherEntry(id = "surv_jbl", departmentId = SURVEYING_DEPARTMENT_ID, name = "Jahanara Begum Laily", abbreviation = "JBL", active = true),
+        TeacherEntry(id = "surv_ana", departmentId = SURVEYING_DEPARTMENT_ID, name = "Md. Anamul Haque", abbreviation = "ANA", active = true),
+        TeacherEntry(id = "surv_ga", departmentId = SURVEYING_DEPARTMENT_ID, name = "Golam Azam", abbreviation = "GA", active = true),
+
+        // Photogrammetry teachers (strictly scoped to Photogrammetry)
         TeacherEntry(id = "pg_ana", departmentId = DEFAULT_DEPARTMENT_ID, name = "Md. Anamul Haque", abbreviation = "ANA", active = true),
         TeacherEntry(id = "pg_sr", departmentId = DEFAULT_DEPARTMENT_ID, name = "Md. Shahinur Rahman", abbreviation = "SR", active = true),
         TeacherEntry(id = "pg_ans", departmentId = DEFAULT_DEPARTMENT_ID, name = "Abdur Nur Sardar", abbreviation = "ANS", active = true),
@@ -54,8 +73,11 @@ object DefaultScheduleData {
     )
 
     /** Strict per-department bundled data — NEVER returns another department's schedule as fallback. */
-    fun bundledRoutineForDepartment(departmentId: String): List<RoutineEntry> =
-        if (departmentId == DEFAULT_DEPARTMENT_ID) routineEntries else emptyList()
+    fun bundledRoutineForDepartment(departmentId: String): List<RoutineEntry> = when (departmentId) {
+        SURVEYING_DEPARTMENT_ID -> surveyingRoutineEntries
+        DEFAULT_DEPARTMENT_ID -> routineEntries
+        else -> emptyList()
+    }
 
     fun bundledExamsForDepartment(departmentId: String): List<ExamEntry> =
         if (departmentId == DEFAULT_DEPARTMENT_ID) examEntries else emptyList()
@@ -80,6 +102,9 @@ object DefaultScheduleData {
     val subjectColorMap: Map<String, String> =
         subjects.associate { it.name.lowercase() to it.colorHex } +
             ("free period" to "#64748B")
+
+    val subjectCodeMap: Map<String, String> =
+        subjects.associate { it.name.lowercase() to it.defaultCode }
 
     fun colorHexForSubject(subject: String): String {
         return subjectColorMap[subject.trim().lowercase()] ?: "#0D9488"
@@ -452,6 +477,416 @@ object DefaultScheduleData {
             room = "2203"
         )
     )
+
+    /**
+     * SURVEYING — 1st Semester 2026 Class Routine (Total Load: 35 periods, Sun–Thu).
+     * Strictly scoped to departmentId = "surveying" — never merged with Photogrammetry.
+     */
+    val surveyingRoutineEntries: List<RoutineEntry> = listOf(
+        // SUNDAY (7 periods)
+        RoutineEntry(
+            id = "surv_sun_p1",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "SUNDAY",
+            startPeriod = 1,
+            endPeriod = 1,
+            startTime = "08:00",
+            endTime = "08:45",
+            subject = "Physics-1",
+            subjectCode = "25912",
+            subjectColorHex = "#DB2777",
+            teacher = "Md. Ataur Rahman",
+            teacherCode = "AT",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_sun_p2",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "SUNDAY",
+            startPeriod = 2,
+            endPeriod = 2,
+            startTime = "08:45",
+            endTime = "09:30",
+            subject = "Bangla-1",
+            subjectCode = "25711",
+            subjectColorHex = "#DC2626",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_sun_p3",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "SUNDAY",
+            startPeriod = 3,
+            endPeriod = 3,
+            startTime = "09:30",
+            endTime = "10:15",
+            subject = "Social Science",
+            subjectCode = "25811",
+            subjectColorHex = "#D97706",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_sun_p4",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "SUNDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Bangla-1",
+            subjectCode = "25711",
+            subjectColorHex = "#DC2626",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_sun_p5_7",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "SUNDAY",
+            startPeriod = 5,
+            endPeriod = 7,
+            startTime = "11:00",
+            endTime = "13:15",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "Lab 2202",
+            note = null
+        ),
+
+        // MONDAY (7 periods)
+        RoutineEntry(
+            id = "surv_mon_p1",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "MONDAY",
+            startPeriod = 1,
+            endPeriod = 1,
+            startTime = "08:00",
+            endTime = "08:45",
+            subject = "Civil Engineering Materials",
+            subjectCode = "26411",
+            subjectColorHex = "#4D7C0F",
+            teacher = "Jahanara Begum Laily",
+            teacherCode = "JBL",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_mon_p2",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "MONDAY",
+            startPeriod = 2,
+            endPeriod = 2,
+            startTime = "08:45",
+            endTime = "09:30",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_mon_p3",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "MONDAY",
+            startPeriod = 3,
+            endPeriod = 3,
+            startTime = "09:30",
+            endTime = "10:15",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_mon_p4",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "MONDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Civil Engineering Materials",
+            subjectCode = "26411",
+            subjectColorHex = "#4D7C0F",
+            teacher = "Golam Azam",
+            teacherCode = "GA",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_mon_p5_7",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "MONDAY",
+            startPeriod = 5,
+            endPeriod = 7,
+            startTime = "11:00",
+            endTime = "13:15",
+            subject = "Social Science",
+            subjectCode = "25811",
+            subjectColorHex = "#D97706",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2201",
+            note = null
+        ),
+
+        // TUESDAY (7 periods)
+        RoutineEntry(
+            id = "surv_tue_p1_3",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "TUESDAY",
+            startPeriod = 1,
+            endPeriod = 3,
+            startTime = "08:00",
+            endTime = "10:15",
+            subject = "Basic Electricity",
+            subjectCode = "26711",
+            subjectColorHex = "#EA580C",
+            teacher = "Md. Anamul Haque",
+            teacherCode = "ANA",
+            room = "Lab 2503",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_tue_p4",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "TUESDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "English-1",
+            subjectCode = "25712",
+            subjectColorHex = "#2563EB",
+            teacher = "Abdur Nur Sardar",
+            teacherCode = "ANS",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_tue_p5_7",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "TUESDAY",
+            startPeriod = 5,
+            endPeriod = 7,
+            startTime = "11:00",
+            endTime = "13:15",
+            subject = "Physics-1",
+            subjectCode = "25912",
+            subjectColorHex = "#DB2777",
+            teacher = "Md. Ataur Rahman",
+            teacherCode = "AT",
+            room = "Lab 2405",
+            note = null
+        ),
+
+        // WEDNESDAY (7 periods)
+        RoutineEntry(
+            id = "surv_wed_p1",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 1,
+            endPeriod = 1,
+            startTime = "08:00",
+            endTime = "08:45",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_wed_p2",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 2,
+            endPeriod = 2,
+            startTime = "08:45",
+            endTime = "09:30",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_wed_p3",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 3,
+            endPeriod = 3,
+            startTime = "09:30",
+            endTime = "10:15",
+            subject = "English-1",
+            subjectCode = "25712",
+            subjectColorHex = "#2563EB",
+            teacher = "Abdur Nur Sardar",
+            teacherCode = "ANS",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_wed_p4_6",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 4,
+            endPeriod = 6,
+            startTime = "10:15",
+            endTime = "12:30",
+            subject = "Civil Engineering Materials",
+            subjectCode = "26411",
+            subjectColorHex = "#4D7C0F",
+            teacher = "Jahanara Begum Laily",
+            teacherCode = "JBL",
+            room = "2105",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_wed_p7",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "WEDNESDAY",
+            startPeriod = 7,
+            endPeriod = 7,
+            startTime = "12:30",
+            endTime = "13:15",
+            subject = "Social Science",
+            subjectCode = "25811",
+            subjectColorHex = "#D97706",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2202",
+            note = null
+        ),
+
+        // THURSDAY (7 periods)
+        RoutineEntry(
+            id = "surv_thu_p1",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "THURSDAY",
+            startPeriod = 1,
+            endPeriod = 1,
+            startTime = "08:00",
+            endTime = "08:45",
+            subject = "Bangla-1",
+            subjectCode = "25711",
+            subjectColorHex = "#DC2626",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_thu_p2",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "THURSDAY",
+            startPeriod = 2,
+            endPeriod = 2,
+            startTime = "08:45",
+            endTime = "09:30",
+            subject = "Social Science",
+            subjectCode = "25811",
+            subjectColorHex = "#D97706",
+            teacher = "Md. Shahinur Rahman",
+            teacherCode = "SR",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_thu_p3",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "THURSDAY",
+            startPeriod = 3,
+            endPeriod = 3,
+            startTime = "09:30",
+            endTime = "10:15",
+            subject = "English-1",
+            subjectCode = "25712",
+            subjectColorHex = "#2563EB",
+            teacher = "Abdur Nur Sardar",
+            teacherCode = "ANS",
+            room = "2202",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_thu_p4",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "THURSDAY",
+            startPeriod = 4,
+            endPeriod = 4,
+            startTime = "10:15",
+            endTime = "11:00",
+            subject = "Mathematics-1",
+            subjectCode = "25911",
+            subjectColorHex = "#0D9488",
+            teacher = "Md. Saruar Hossain",
+            teacherCode = "SH",
+            room = "2201",
+            note = null
+        ),
+        RoutineEntry(
+            id = "surv_thu_p5_7",
+            departmentId = SURVEYING_DEPARTMENT_ID,
+            semester = SEMESTER_EN,
+            dayOfWeek = "THURSDAY",
+            startPeriod = 5,
+            endPeriod = 7,
+            startTime = "11:00",
+            endTime = "13:15",
+            subject = "Engineering Drawing",
+            subjectCode = "21011",
+            subjectColorHex = "#7C3AED",
+            teacher = "Md. Sharful Hassan",
+            teacherCode = "MSH",
+            room = "Lab 3102",
+            note = null
+        )
+    )
+
+    /** Combined pool tagged by each entry's own departmentId (for Firestore seed & unseeded cloud stream). */
+    val allBundledRoutineEntries: List<RoutineEntry> = surveyingRoutineEntries + routineEntries
 
     val examEntries: List<ExamEntry> = listOf(
         ExamEntry(

@@ -164,7 +164,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     )
                     if (sorted.isEmpty()) {
                         SyncSnapshot(
-                            items = DefaultScheduleData.routineEntries,
+                            items = DefaultScheduleData.allBundledRoutineEntries,
                             isFromCache = snapshot.metadata.isFromCache,
                             isFromCloud = false
                         )
@@ -497,6 +497,8 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             require(LocaleUtils.isValidHexColor(colorHex)) {
                 "Subject color must be a valid #RRGGBB hex."
             }
+            val subjectCode = entry.subjectCode.trim().take(24)
+            val semester = entry.semester.trim().ifEmpty { DefaultScheduleData.SEMESTER_EN }.take(60)
             val teacher = entry.teacher.trim().take(100)
             val teacherCode = entry.teacherCode.trim().take(16)
             val room = entry.room.trim().take(60)
@@ -512,12 +514,14 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             if (isExistingCloudDoc) {
                 val updateMap = mutableMapOf<String, Any?>(
                     "departmentId" to cleanDeptId,
+                    "semester" to semester,
                     "dayOfWeek" to cleanDay,
                     "startPeriod" to entry.startPeriod,
                     "endPeriod" to entry.endPeriod,
                     "startTime" to entry.startTime.trim(),
                     "endTime" to entry.endTime.trim(),
                     "subject" to subject,
+                    "subjectCode" to subjectCode,
                     "subjectColorHex" to colorHex,
                     "teacher" to teacher,
                     "teacherCode" to teacherCode,
@@ -532,12 +536,14 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                 val createMap = mapOf<String, Any?>(
                     "scope" to "public",
                     "departmentId" to cleanDeptId,
+                    "semester" to semester,
                     "dayOfWeek" to cleanDay,
                     "startPeriod" to entry.startPeriod,
                     "endPeriod" to entry.endPeriod,
                     "startTime" to entry.startTime.trim(),
                     "endTime" to entry.endTime.trim(),
                     "subject" to subject,
+                    "subjectCode" to subjectCode,
                     "subjectColorHex" to colorHex,
                     "teacher" to teacher,
                     "teacherCode" to teacherCode,
@@ -823,17 +829,19 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     )
                 )
             }
-            DefaultScheduleData.routineEntries.forEach { entry ->
+            DefaultScheduleData.allBundledRoutineEntries.forEach { entry ->
                 val ref = db.collection(COLLECTION_ROUTINE).document(entry.id)
                 val map = mapOf<String, Any?>(
                     "scope" to "public",
                     "departmentId" to entry.departmentId,
+                    "semester" to entry.semester,
                     "dayOfWeek" to entry.dayOfWeek,
                     "startPeriod" to entry.startPeriod,
                     "endPeriod" to entry.endPeriod,
                     "startTime" to entry.startTime,
                     "endTime" to entry.endTime,
                     "subject" to entry.subject,
+                    "subjectCode" to entry.subjectCode.takeIf { it.isNotBlank() },
                     "subjectColorHex" to entry.subjectColorHex,
                     "teacher" to entry.teacher,
                     "teacherCode" to entry.teacherCode,

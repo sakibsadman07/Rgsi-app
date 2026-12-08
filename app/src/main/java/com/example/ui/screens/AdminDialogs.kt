@@ -96,6 +96,12 @@ fun RoutineEditorDialog(
     var startTime by remember { mutableStateOf(initial?.startTime ?: "08:00") }
     var endTime by remember { mutableStateOf(initial?.endTime ?: "08:45") }
     var subject by remember { mutableStateOf(initial?.subject ?: "Physics-1") }
+    var subjectCode by remember {
+        mutableStateOf(
+            initial?.subjectCode?.takeIf { it.isNotBlank() }
+                ?: DefaultScheduleData.subjectCodeMap[(initial?.subject ?: "Physics-1").lowercase()].orEmpty()
+        )
+    }
     var colorHex by remember { mutableStateOf(initial?.subjectColorHex ?: "#DB2777") }
     var teacher by remember { mutableStateOf(initial?.teacher ?: "") }
     var teacherCode by remember { mutableStateOf(initial?.teacherCode ?: "") }
@@ -173,6 +179,7 @@ fun RoutineEditorDialog(
                             freePeriod = checked
                             if (checked) {
                                 subject = "Free Period"
+                                subjectCode = ""
                                 colorHex = "#64748B"
                                 teacher = ""
                                 teacherCode = ""
@@ -186,20 +193,32 @@ fun RoutineEditorDialog(
                     value = subject,
                     onValueChange = {
                         subject = it.take(100)
-                        val auto = DefaultScheduleData.subjectColorMap[it.trim().lowercase()]
-                        if (auto != null) colorHex = auto
+                        val key = it.trim().lowercase()
+                        val autoColor = DefaultScheduleData.subjectColorMap[key]
+                        if (autoColor != null) colorHex = autoColor
+                        val autoCode = DefaultScheduleData.subjectCodeMap[key]
+                        if (autoCode != null) subjectCode = autoCode
                     },
                     label = { Text("Subject") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = colorHex,
-                    onValueChange = { colorHex = it.take(7) },
-                    label = { Text("Color (#RRGGBB)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = subjectCode,
+                        onValueChange = { subjectCode = it.take(24) },
+                        label = { Text("${strings.code} (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = colorHex,
+                        onValueChange = { colorHex = it.take(7) },
+                        label = { Text("Color (#RRGGBB)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 if (!freePeriod) {
                     if (deptTeachers.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -288,12 +307,15 @@ fun RoutineEditorDialog(
                                 RoutineEntry(
                                     id = initial?.id.orEmpty(),
                                     departmentId = selectedDeptId,
+                                    semester = initial?.semester?.ifBlank { DefaultScheduleData.SEMESTER_EN }
+                                        ?: DefaultScheduleData.SEMESTER_EN,
                                     dayOfWeek = selectedDay,
                                     startPeriod = sp,
                                     endPeriod = ep,
                                     startTime = startTime.trim(),
                                     endTime = endTime.trim(),
                                     subject = subject.trim(),
+                                    subjectCode = subjectCode.trim(),
                                     subjectColorHex = colorHex.trim().uppercase(),
                                     teacher = teacher.trim(),
                                     teacherCode = teacherCode.trim(),

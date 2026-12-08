@@ -457,6 +457,20 @@ fun RoutinePeriodCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (entry.subjectCode.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.55f else 0.72f)
+                    ) {
+                        Text(
+                            text = LocaleUtils.localizeDigits(entry.subjectCode, strings.lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
 
             // Live / Upcoming local-time countdown pill (hidden when Finished)
