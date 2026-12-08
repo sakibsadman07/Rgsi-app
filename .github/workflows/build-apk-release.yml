@@ -42,17 +42,58 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Prepare debug keystore (CI only)
+      - name: Prepare persistent signing keystore (CI only)
         run: |
           if [ -n "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkey -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Using signing keystore from GitHub secret DEBUG_KEYSTORE_BASE64."
+            printf '%s' "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Using persistent repository debug.keystore.base64 (matches AI Studio builds)."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore."
+          else
+            echo "::error::No persistent signing keystore found! Refusing to generate a random key because that breaks in-place Android APK updates (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Add DEBUG_KEYSTORE_BASE64 in GitHub Actions Secrets or keep debug.keystore.base64 in the repository."
+            exit 1
           fi
-          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+          CERT_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android)
+          SHA1=$(echo "$CERT_INFO" | grep -m1 "SHA1:" | awk '{print $2}')
+          SHA256=$(echo "$CERT_INFO" | grep -m1 "SHA256:" | awk '{print $2}')
+          echo "Signing SHA1:   $SHA1"
+          echo "Signing SHA256: $SHA256"
+          if [ -z "$SHA256" ]; then
+            echo "::error::Failed to read SHA256 from debug.keystore. Verify DEBUG_KEYSTORE_BASE64 is valid base64."
+            exit 1
+          fi
+          echo "SIGNING_SHA1=$SHA1" >> "$GITHUB_ENV"
+          echo "SIGNING_SHA256=$SHA256" >> "$GITHUB_ENV"
+
+      - name: Verify update compatibility with previous release
+        run: |
+          PREV_JSON=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/version.json" 2>/dev/null || true)
+          if [ -z "$PREV_JSON" ]; then
+            echo "No previous version.json found — skipping baseline comparison."
+            exit 0
+          fi
+          PREV_CODE=$(echo "$PREV_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('versionCode', d.get('buildNumber', 0)))" 2>/dev/null || echo 0)
+          PREV_SHA256=$(echo "$PREV_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('signingSha256', ''))" 2>/dev/null || echo "")
+          PREV_PKG=$(echo "$PREV_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('packageName', ''))" 2>/dev/null || echo "")
+          CUR_CODE="${{ github.run_number }}"
+          CUR_PKG="com.aistudio.rgsiroutine.k7m2px"
+          echo "Previous release -> packageName=$PREV_PKG versionCode=$PREV_CODE signingSha256=$PREV_SHA256"
+          echo "Current build    -> packageName=$CUR_PKG versionCode=$CUR_CODE signingSha256=$SIGNING_SHA256"
+          if [ -n "$PREV_PKG" ] && [ "$PREV_PKG" != "$CUR_PKG" ]; then
+            echo "::error::Package name changed ($PREV_PKG -> $CUR_PKG)! In-place APK update would fail."
+            exit 1
+          fi
+          if [ "$CUR_CODE" -le "$PREV_CODE" ]; then
+            echo "::error::versionCode ($CUR_CODE) must be strictly greater than previous release ($PREV_CODE)!"
+            exit 1
+          fi
+          if [ -n "$PREV_SHA256" ] && [ "$PREV_SHA256" != "$SIGNING_SHA256" ]; then
+            echo "::error::Signing certificate SHA-256 mismatch ($PREV_SHA256 -> $SIGNING_SHA256)! Users would be unable to update without uninstalling."
+            exit 1
+          fi
 
       - name: Prepare Firebase config (CI only)
         env:
@@ -109,16 +150,23 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Rename APK and write update metadata
+      - name: Verify APK signature and write update metadata
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk RGSI-INSIDER.apk
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs RGSI-INSIDER.apk
+          fi
           cat > version.json <<EOF
           {
+            "packageName": "com.aistudio.rgsiroutine.k7m2px",
+            "versionCode": ${{ github.run_number }},
             "buildNumber": ${{ github.run_number }},
             "versionName": "1.0.${{ github.run_number }}",
+            "signingSha256": "${SIGNING_SHA256}",
             "downloadUrl": "https://github.com/${{ github.repository }}/releases/latest/download/RGSI-INSIDER.apk",
             "releasePageUrl": "https://github.com/${{ github.repository }}/releases/latest",
-            "notes": "Latest RGSI INSIDER build (#${{ github.run_number }})"
+            "notes": "RGSI INSIDER v1.0.${{ github.run_number }} (direct in-place update for compatible builds)"
           }
           EOF
 

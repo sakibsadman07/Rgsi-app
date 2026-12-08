@@ -105,7 +105,11 @@ object AppUpdateChecker {
             if (body.length > 16_384) return@withContext UpdateCheckState.Failed
 
             val json = JSONObject(body)
-            val remoteBuild = json.optInt("buildNumber", 0)
+            val remotePackage = json.optString("packageName", "").trim()
+            if (remotePackage.isNotEmpty() && remotePackage != BuildConfig.APPLICATION_ID) {
+                return@withContext UpdateCheckState.Failed
+            }
+            val remoteBuild = json.optInt("versionCode", json.optInt("buildNumber", 0))
             val remoteVersion = json.optString("versionName", "1.0.$remoteBuild").trim()
                 .ifBlank { "1.0.$remoteBuild" }
             val rawDownload = json.optString("downloadUrl", "").trim()
