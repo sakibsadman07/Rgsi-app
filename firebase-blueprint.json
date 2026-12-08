@@ -21,6 +21,7 @@
         "nameBn": { "type": "string" },
         "active": { "type": "boolean" },
         "displayOrder": { "type": "integer" },
+        "routineReviewed": { "type": "boolean" },
         "updatedBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

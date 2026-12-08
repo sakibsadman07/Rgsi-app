@@ -11,6 +11,8 @@ object DefaultScheduleData {
     const val BOOTSTRAP_ADMIN_EMAIL = "sakib.sadman.jim@gmail.com"
     const val DEFAULT_DEPARTMENT_ID = "photogrammetry"
     const val SURVEYING_DEPARTMENT_ID = "surveying"
+    const val LAND_RESOURCES_DEPARTMENT_ID = "land_resources"
+    const val GEOINFORMATICS_DEPARTMENT_ID = "geoinformatics"
 
     val defaultDepartments: List<DepartmentEntry> = listOf(
         DepartmentEntry(
@@ -18,28 +20,32 @@ object DefaultScheduleData {
             nameEn = "Surveying",
             nameBn = "সার্ভেয়িং",
             active = true,
-            displayOrder = 1
+            displayOrder = 1,
+            routineReviewed = true
         ),
         DepartmentEntry(
             id = DEFAULT_DEPARTMENT_ID,
             nameEn = "Photogrammetry",
             nameBn = "ফটোগ্রামেট্রি",
             active = true,
-            displayOrder = 2
+            displayOrder = 2,
+            routineReviewed = true
         ),
         DepartmentEntry(
-            id = "land_resources",
+            id = LAND_RESOURCES_DEPARTMENT_ID,
             nameEn = "Land Resources",
             nameBn = "ল্যান্ড রিসোর্সেস",
             active = true,
-            displayOrder = 3
+            displayOrder = 3,
+            routineReviewed = false
         ),
         DepartmentEntry(
-            id = "geoinformatics",
+            id = GEOINFORMATICS_DEPARTMENT_ID,
             nameEn = "Geoinformatics",
             nameBn = "জিওইনফরমেটিক্স",
             active = true,
-            displayOrder = 4
+            displayOrder = 4,
+            routineReviewed = false
         )
     )
 
@@ -76,6 +82,8 @@ object DefaultScheduleData {
     fun bundledRoutineForDepartment(departmentId: String): List<RoutineEntry> = when (departmentId) {
         SURVEYING_DEPARTMENT_ID -> surveyingRoutineEntries
         DEFAULT_DEPARTMENT_ID -> routineEntries
+        LAND_RESOURCES_DEPARTMENT_ID -> landResourcesRoutineEntries
+        GEOINFORMATICS_DEPARTMENT_ID -> geoinformaticsRoutineEntries
         else -> emptyList()
     }
 
@@ -885,8 +893,36 @@ object DefaultScheduleData {
         )
     )
 
+    /**
+     * Independent initial copy of Photogrammetry's routine for Land Resources.
+     * Has its own unique IDs (`lr_*`) and departmentId so edits NEVER affect other departments.
+     * Marked `routineReviewed = false` ("Admin review needed") until an admin confirms it.
+     */
+    val landResourcesRoutineEntries: List<RoutineEntry> = routineEntries.map { entry ->
+        entry.copy(
+            id = "lr_${entry.id}",
+            departmentId = LAND_RESOURCES_DEPARTMENT_ID
+        )
+    }
+
+    /**
+     * Independent initial copy of Photogrammetry's routine for Geoinformatics.
+     * Has its own unique IDs (`geo_*`) and departmentId so edits NEVER affect other departments.
+     * Marked `routineReviewed = false` ("Admin review needed") until an admin confirms it.
+     */
+    val geoinformaticsRoutineEntries: List<RoutineEntry> = routineEntries.map { entry ->
+        entry.copy(
+            id = "geo_${entry.id}",
+            departmentId = GEOINFORMATICS_DEPARTMENT_ID
+        )
+    }
+
     /** Combined pool tagged by each entry's own departmentId (for Firestore seed & unseeded cloud stream). */
-    val allBundledRoutineEntries: List<RoutineEntry> = surveyingRoutineEntries + routineEntries
+    val allBundledRoutineEntries: List<RoutineEntry> =
+        surveyingRoutineEntries +
+            routineEntries +
+            landResourcesRoutineEntries +
+            geoinformaticsRoutineEntries
 
     val examEntries: List<ExamEntry> = listOf(
         ExamEntry(

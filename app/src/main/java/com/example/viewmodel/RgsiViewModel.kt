@@ -528,6 +528,26 @@ class RgsiViewModel(
         }
     }
 
+    fun setDepartmentRoutineReviewed(dept: DepartmentEntry, reviewed: Boolean, isExistingCloudDoc: Boolean) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.setDepartmentRoutineReviewed(dept, reviewed, isExistingCloudDoc)
+            _isMutating.value = false
+            result.onSuccess {
+                val strings = com.example.util.AppStrings(preferences.value.language)
+                _feedback.value = StatusBannerMessage(
+                    if (reviewed) strings.adminReviewConfirmedToast else strings.adminReviewMarkedToast
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Review update failed.", isError = true)
+            }
+        }
+    }
+
     fun updateDepartmentOrder(deptId: String, newOrder: Int) {
         if (!_isAdmin.value) return
         viewModelScope.launch {

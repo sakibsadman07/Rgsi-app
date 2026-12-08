@@ -64,6 +64,7 @@ import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
+import com.example.ui.components.AdminReviewNeededPill
 import com.example.ui.components.ClassCountdownPill
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
@@ -121,6 +122,9 @@ fun TeacherScheduleScreen(
 
     val departmentNameById = remember(departments) {
         departments.associate { it.id to it.nameEn.trim() }
+    }
+    val departmentNeedsReviewById = remember(departments) {
+        departments.associate { it.id to !it.effectiveRoutineReviewed }
     }
     val activeDepartments = remember(departments) {
         departments
@@ -494,6 +498,7 @@ fun TeacherScheduleScreen(
                                     departmentName = departmentNameById[entry.departmentId]
                                         ?.takeIf(String::isNotBlank)
                                         ?: strings.infoNotAdded,
+                                    needsAdminReview = departmentNeedsReviewById[entry.departmentId] == true,
                                     strings = strings,
                                     status = status,
                                     nowMillis = if (activeDay == todayDay) nowMillis else null
@@ -525,6 +530,7 @@ fun TeacherScheduleScreen(
                                         departmentName = departmentNameById[entry.departmentId]
                                             ?.takeIf(String::isNotBlank)
                                             ?: strings.infoNotAdded,
+                                        needsAdminReview = departmentNeedsReviewById[entry.departmentId] == true,
                                         strings = strings,
                                         status = status,
                                         nowMillis = if (day == todayDay) nowMillis else null
@@ -684,6 +690,7 @@ private fun WeekdayHeaderPill(
 private fun TeacherClassCard(
     entry: RoutineEntry,
     departmentName: String,
+    needsAdminReview: Boolean,
     strings: AppStrings,
     status: ClassStatus?,
     nowMillis: Long?
@@ -825,6 +832,9 @@ private fun TeacherClassCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (needsAdminReview) {
+                    AdminReviewNeededPill(label = strings.adminReviewNeededBadge)
+                }
             }
 
             // Subject + optional subject code

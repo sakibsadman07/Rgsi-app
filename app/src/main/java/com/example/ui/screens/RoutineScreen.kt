@@ -46,6 +46,7 @@ import com.example.data.UiState
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
+import com.example.ui.components.RoutineReviewNoticeBanner
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
@@ -63,7 +64,9 @@ fun RoutineScreen(
     strings: AppStrings,
     departmentHasAnyRoutine: Boolean = true,
     selectedTeacher: TeacherEntry? = null,
-    onClearTeacherView: () -> Unit = {}
+    onClearTeacherView: () -> Unit = {},
+    selectedDepartmentName: String? = null,
+    routineNeedsReview: Boolean = false
 ) {
     val allEntriesForRollover = remember(routineState) {
         (routineState as? UiState.Success)?.data?.items.orEmpty()
@@ -176,6 +179,15 @@ fun RoutineScreen(
                         teacherLabel = selectedTeacher.displayLabel,
                         strings = strings,
                         onClearTeacherView = onClearTeacherView
+                    )
+                }
+            }
+
+            if (routineNeedsReview && departmentHasAnyRoutine) {
+                item(key = "routine_review_banner") {
+                    RoutineReviewNoticeBanner(
+                        departmentName = selectedDepartmentName,
+                        strings = strings
                     )
                 }
             }

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1416,6 +1417,106 @@ fun TeacherViewBanner(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
+        }
+    }
+}
+
+/**
+ * Amber warning banner shown on student screens whenever the active department's routine
+ * is an unverified initial copy waiting for explicit admin confirmation.
+ */
+@Composable
+fun RoutineReviewNoticeBanner(
+    departmentName: String?,
+    strings: AppStrings,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentGradient.current
+    val bg = if (accent.isDark) StatusWarnBgDark else StatusWarnBg
+    val fg = if (accent.isDark) StatusWarnFgDark else StatusWarnFg
+    val headerText = if (!departmentName.isNullOrBlank()) {
+        "$departmentName • ${strings.routineReviewBannerTitle}"
+    } else {
+        strings.routineReviewBannerTitle
+    }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("routine_review_needed_banner"),
+        shape = RoundedCornerShape(16.dp),
+        color = bg.copy(alpha = if (accent.isLiteMode) 1f else if (accent.isDark) 0.88f else 0.94f),
+        border = BorderStroke(1.1.dp, fg.copy(alpha = if (accent.isDark) 0.55f else 0.40f)),
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = strings.adminReviewNeededBadge,
+                tint = fg,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(19.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = headerText,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = fg
+                )
+                Text(
+                    text = strings.routineReviewBannerDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = fg.copy(alpha = if (accent.isDark) 0.92f else 0.88f)
+                )
+            }
+        }
+    }
+}
+
+/** Compact amber badge showing "Admin review needed" on individual cards or department rows. */
+@Composable
+fun AdminReviewNeededPill(
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalAccentGradient.current.isDark
+    val bg = if (isDark) StatusWarnBgDark else StatusWarnBg
+    val fg = if (isDark) StatusWarnFgDark else StatusWarnFg
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(0.6.dp, fg.copy(alpha = if (isDark) 0.5f else 0.35f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = label,
+                tint = fg,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

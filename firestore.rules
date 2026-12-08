@@ -57,6 +57,7 @@ service cloud.firestore {
         data.nameBn is string && data.nameBn.size() <= 80 &&
         data.active is bool &&
         data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+        (!('routineReviewed' in data) || data.routineReviewed is bool) &&
         data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -142,7 +143,7 @@ service cloud.firestore {
           'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'scope', 'nameEn', 'nameBn', 'active', 'displayOrder',
+          'scope', 'nameEn', 'nameBn', 'active', 'displayOrder', 'routineReviewed',
           'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidDepartment(incoming()) &&
@@ -154,7 +155,7 @@ service cloud.firestore {
         incoming().scope == existing().scope &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'nameEn', 'nameBn', 'active', 'displayOrder', 'updatedBy', 'updatedAt'
+          'nameEn', 'nameBn', 'active', 'displayOrder', 'routineReviewed', 'updatedBy', 'updatedAt'
         ]) &&
         isAdmin();
 

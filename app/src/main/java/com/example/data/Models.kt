@@ -142,10 +142,22 @@ data class DepartmentEntry(
     val nameBn: String = "",
     val active: Boolean = true,
     val displayOrder: Int = 0,
+    val routineReviewed: Boolean? = null,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    /**
+     * True once an admin has explicitly confirmed this department's routine.
+     * For legacy cloud docs created before this field existed, Land Resources &
+     * Geoinformatics default to unreviewed until confirmed by an admin.
+     */
+    val effectiveRoutineReviewed: Boolean
+        get() = routineReviewed ?: (
+            id != DefaultScheduleData.LAND_RESOURCES_DEPARTMENT_ID &&
+                id != DefaultScheduleData.GEOINFORMATICS_DEPARTMENT_ID
+            )
+
     fun displayLabel(includeBengali: Boolean = true): String {
         val en = nameEn.trim()
         val bn = nameBn.trim()

@@ -175,14 +175,27 @@ test("Verified admin can CRUD departments, teachers, and department-scoped data"
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
 
-  await assertSucceeds(adminDb.collection("departments").doc("photogrammetry").set(validDepartmentPayload()));
+  await assertSucceeds(
+    adminDb.collection("departments").doc("photogrammetry").set({
+      ...validDepartmentPayload(),
+      routineReviewed: false,
+    })
+  );
   await assertSucceeds(
     adminDb.collection("departments").doc("photogrammetry").update({
       nameBn: "ফটোগ্রামেট্রি বিভাগ",
       active: false,
       displayOrder: 2,
+      routineReviewed: true,
       updatedBy: ADMIN_UID,
       updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    adminDb.collection("departments").doc("photogrammetry").update({
+      routineReviewed: "yes",
+      updatedBy: ADMIN_UID,
+      updatedAt: pastDate(500),
     })
   );
 

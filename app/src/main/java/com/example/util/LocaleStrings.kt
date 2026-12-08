@@ -669,6 +669,33 @@ class AppStrings(val lang: AppLanguage) {
     } else {
         "$classCount classes • $periodCount periods • $deptCount dept(s)"
     }
+
+    // Department Routine Review Status ("Admin review needed")
+    val adminReviewNeededBadge = "Admin review needed"
+    val routineReviewBannerTitle = if (bn)
+        "Admin review needed — যাচাই বাকি"
+    else
+        "Admin review needed"
+    val routineReviewBannerDesc = if (bn)
+        "এটি প্রাথমিক কপি হিসেবে দেখানো হচ্ছে; Admin এখনো এই department-এর রুটিন যাচাই বা নিশ্চিত করেননি। এটিকে চূড়ান্ত official routine হিসেবে ধরবেন না।"
+    else
+        "This is an initial copy pending admin verification. Do not treat it as the confirmed official routine yet."
+    val adminReviewBannerDesc = if (bn)
+        "এই department-এর রুটিন এখনো যাচাই করা হয়নি। সম্পাদনা শেষে নিশ্চিত করলে শিক্ষার্থীদের স্ক্রিন থেকে “Admin review needed” লেবেল সরে যাবে।"
+    else
+        "This department's routine is still flagged as an unverified initial copy. Confirm it after reviewing to remove the “Admin review needed” label for students."
+    val adminRoutineConfirmedBadge = if (bn) "রুটিন নিশ্চিতকৃত" else "Routine confirmed"
+    val adminConfirmRoutineBtn = if (bn) "রুটিন নিশ্চিত করুন" else "Confirm routine"
+    val adminMarkNeedsReviewBtn = if (bn) "Review চিহ্ন দিন" else "Mark review needed"
+    val adminRoutineReviewedSwitchLabel = if (bn) "রুটিন যাচাই/নিশ্চিতকৃত (Admin confirmed)" else "Routine confirmed (hide review badge)"
+    val adminReviewConfirmedToast = if (bn)
+        "রুটিন নিশ্চিত করা হয়েছে — “Admin review needed” লেবেল সরানো হয়েছে।"
+    else
+        "Routine confirmed — “Admin review needed” label removed."
+    val adminReviewMarkedToast = if (bn)
+        "রুটিনটি “Admin review needed” হিসেবে চিহ্নিত করা হয়েছে।"
+    else
+        "Routine marked as “Admin review needed”."
 }
 
 

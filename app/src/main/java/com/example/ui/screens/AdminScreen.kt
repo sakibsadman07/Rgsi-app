@@ -26,9 +26,11 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -64,7 +66,13 @@ import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.data.parseHexColor
+import com.example.ui.components.AdminReviewNeededPill
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.StatusWarnBg
+import com.example.ui.theme.StatusWarnBgDark
+import com.example.ui.theme.StatusWarnFg
+import com.example.ui.theme.StatusWarnFgDark
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -82,6 +90,7 @@ fun AdminScreen(
     onSeedDefaults: () -> Unit,
     onSaveDepartment: (DepartmentEntry, Boolean, () -> Unit) -> Unit,
     onToggleDepartmentActive: (String, Boolean) -> Unit,
+    onSetDepartmentRoutineReviewed: (DepartmentEntry, Boolean, Boolean) -> Unit,
     onUpdateDepartmentOrder: (String, Int) -> Unit,
     onDeleteDepartment: (String) -> Unit,
     onSaveTeacher: (TeacherEntry, Boolean, () -> Unit) -> Unit,
@@ -272,9 +281,19 @@ fun AdminScreen(
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(allDepartments, key = { "adm_dept_chip_${it.id}" }) { dept ->
+                            val chipNeedsReview = sectionIndex == 0 && !dept.effectiveRoutineReviewed
                             FilterChip(
                                 selected = activeDeptFilterId == dept.id,
                                 onClick = { activeDeptFilterId = dept.id },
+                                leadingIcon = if (chipNeedsReview) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Outlined.WarningAmber,
+                                            contentDescription = strings.adminReviewNeededBadge,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                } else null,
                                 label = {
                                     Text(
                                         text = if (dept.active) dept.nameEn else "${dept.nameEn} (${strings.adminInactiveLabel})",
@@ -284,7 +303,8 @@ fun AdminScreen(
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier.testTag("admin_filter_dept_${dept.id}")
                             )
@@ -303,6 +323,24 @@ fun AdminScreen(
                 0 -> {
                     val items = routineSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
                     val isCloud = routineSnap?.isFromCloud == true
+                    val activeDept = allDepartments.firstOrNull { it.id == activeDeptFilterId }
+                    val isDeptCloud = deptSnap?.isFromCloud == true &&
+                        deptSnap.items.any { it.id == activeDeptFilterId }
+                    if (activeDept != null) {
+                        item(key = "adm_r_review_${activeDept.id}") {
+                            AdminRoutineReviewCard(
+                                dept = activeDept,
+                                enabled = !isMutating,
+                                strings = strings,
+                                onConfirmRoutine = {
+                                    onSetDepartmentRoutineReviewed(activeDept, true, isDeptCloud)
+                                },
+                                onMarkNeedsReview = {
+                                    onSetDepartmentRoutineReviewed(activeDept, false, isDeptCloud)
+                                }
+                            )
+                        }
+                    }
                     if (items.isEmpty()) {
                         item(key = "adm_r_empty") {
                             EmptyStateCard(
@@ -582,6 +620,10 @@ private fun AdminDepartmentRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (!dept.effectiveRoutineReviewed) {
+                        Spacer(Modifier.height(4.dp))
+                        AdminReviewNeededPill(label = strings.adminReviewNeededBadge)
+                    }
                 }
                 if (isCloud) {
                     Switch(
@@ -705,6 +747,124 @@ private fun AdminItemRow(
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(20.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminRoutineReviewCard(
+    dept: DepartmentEntry,
+    enabled: Boolean,
+    strings: AppStrings,
+    onConfirmRoutine: () -> Unit,
+    onMarkNeedsReview: () -> Unit
+) {
+    val isDark = LocalAccentGradient.current.isDark
+    val reviewed = dept.effectiveRoutineReviewed
+    if (!reviewed) {
+        val bg = if (isDark) StatusWarnBgDark else StatusWarnBg
+        val fg = if (isDark) StatusWarnFgDark else StatusWarnFg
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_routine_review_card_${dept.id}"),
+            shape = RoundedCornerShape(14.dp),
+            color = bg,
+            border = BorderStroke(1.dp, fg.copy(alpha = if (isDark) 0.55f else 0.40f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = strings.adminReviewNeededBadge,
+                        tint = fg,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "${dept.nameEn} • ${strings.adminReviewNeededBadge}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = fg
+                        )
+                        Text(
+                            text = strings.adminReviewBannerDesc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fg.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = onConfirmRoutine,
+                        enabled = enabled,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("admin_confirm_routine_btn_${dept.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.adminConfirmRoutineBtn, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    } else {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_routine_confirmed_card_${dept.id}"),
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = strings.adminRoutineConfirmedBadge,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = "${dept.nameEn} • ${strings.adminRoutineConfirmedBadge}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                OutlinedButton(
+                    onClick = onMarkNeedsReview,
+                    enabled = enabled,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("admin_mark_review_btn_${dept.id}")
+                ) {
+                    Text(strings.adminMarkNeedsReviewBtn, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

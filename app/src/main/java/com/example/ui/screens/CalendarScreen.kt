@@ -60,6 +60,7 @@ import com.example.data.UiState
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
+import com.example.ui.components.RoutineReviewNoticeBanner
 import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.theme.FrostedCardShape
@@ -81,7 +82,9 @@ fun CalendarScreen(
     strings: AppStrings,
     departmentHasAnyRoutine: Boolean = true,
     selectedTeacher: TeacherEntry? = null,
-    onClearTeacherView: () -> Unit = {}
+    onClearTeacherView: () -> Unit = {},
+    selectedDepartmentName: String? = null,
+    routineNeedsReview: Boolean = false
 ) {
     val todayCal = remember(nowMillis / 60_000L) {
         Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -157,6 +160,15 @@ fun CalendarScreen(
                     teacherLabel = selectedTeacher.displayLabel,
                     strings = strings,
                     onClearTeacherView = onClearTeacherView
+                )
+            }
+        }
+
+        if (routineNeedsReview && departmentHasAnyRoutine) {
+            item(key = "routine_review_banner") {
+                RoutineReviewNoticeBanner(
+                    departmentName = selectedDepartmentName,
+                    strings = strings
                 )
             }
         }

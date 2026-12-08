@@ -88,6 +88,7 @@ import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RoutinePeriodCard
+import com.example.ui.components.RoutineReviewNoticeBanner
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
@@ -120,7 +121,8 @@ fun HomeScreen(
     departmentHasAnyRoutine: Boolean = true,
     selectedTeacher: TeacherEntry? = null,
     onClearTeacherView: () -> Unit = {},
-    selectedDepartmentName: String? = null
+    selectedDepartmentName: String? = null,
+    routineNeedsReview: Boolean = false
 ) {
     val accent = LocalAccentGradient.current
     val currentMinuteBucket = nowMillis / 60_000L
@@ -370,6 +372,16 @@ fun HomeScreen(
                     teacherLabel = selectedTeacher.displayLabel,
                     strings = strings,
                     onClearTeacherView = onClearTeacherView
+                )
+            }
+        }
+
+        // Unverified initial copy notice ("Admin review needed") — never misrepresent as official routine
+        if (routineNeedsReview && departmentHasAnyRoutine) {
+            item(key = "routine_review_banner") {
+                RoutineReviewNoticeBanner(
+                    departmentName = selectedDepartmentName,
+                    strings = strings
                 )
             }
         }

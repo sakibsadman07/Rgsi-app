@@ -723,6 +723,7 @@ fun DepartmentEditorDialog(
     var nameBn by remember { mutableStateOf(initial?.nameBn ?: "") }
     var orderText by remember { mutableStateOf((initial?.displayOrder ?: defaultOrder).toString()) }
     var active by remember { mutableStateOf(initial?.active ?: true) }
+    var routineReviewed by remember { mutableStateOf(initial?.effectiveRoutineReviewed ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -767,6 +768,18 @@ fun DepartmentEditorDialog(
                     )
                     Switch(checked = active, onCheckedChange = { active = it })
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.adminRoutineReviewedSwitchLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = routineReviewed, onCheckedChange = { routineReviewed = it })
+                }
                 if (error != null) {
                     Text(error!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -788,7 +801,8 @@ fun DepartmentEditorDialog(
                                     nameEn = nameEn.trim(),
                                     nameBn = nameBn.trim(),
                                     active = active,
-                                    displayOrder = order
+                                    displayOrder = order,
+                                    routineReviewed = routineReviewed
                                 )
                             )
                         }

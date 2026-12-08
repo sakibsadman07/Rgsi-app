@@ -300,6 +300,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             val docRef = db.collection(COLLECTION_DEPARTMENTS).document(slugId)
             docPath = docRef.path
 
+            val reviewed = entry.effectiveRoutineReviewed
             if (isExistingCloudDoc) {
                 docRef.update(
                     mapOf(
@@ -307,6 +308,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                         "nameBn" to nameBn,
                         "active" to entry.active,
                         "displayOrder" to entry.displayOrder,
+                        "routineReviewed" to reviewed,
                         "updatedBy" to uid,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -319,6 +321,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                         "nameBn" to nameBn,
                         "active" to entry.active,
                         "displayOrder" to entry.displayOrder,
+                        "routineReviewed" to reviewed,
                         "updatedBy" to uid,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -355,6 +358,52 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setDepartmentRoutineReviewed(
+        dept: DepartmentEntry,
+        reviewed: Boolean,
+        isExistingCloudDoc: Boolean
+    ): Result<Unit> {
+        val docPath = "$COLLECTION_DEPARTMENTS/${dept.id}"
+        return try {
+            val uid = requireUserId()
+            require(isValidDocId(dept.id)) { "Invalid department ID." }
+            val docRef = db.collection(COLLECTION_DEPARTMENTS).document(dept.id)
+            if (isExistingCloudDoc) {
+                docRef.update(
+                    mapOf(
+                        "routineReviewed" to reviewed,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "scope" to "public",
+                        "nameEn" to dept.nameEn.trim().take(80),
+                        "nameBn" to dept.nameBn.trim().take(80),
+                        "active" to dept.active,
+                        "displayOrder" to dept.displayOrder.coerceIn(0, 1000),
+                        "routineReviewed" to reviewed,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isExistingCloudDoc) OperationType.UPDATE else OperationType.CREATE,
+                docPath
+            )
             Result.failure(e)
         }
     }
@@ -807,6 +856,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                         "nameBn" to dept.nameBn,
                         "active" to dept.active,
                         "displayOrder" to dept.displayOrder,
+                        "routineReviewed" to dept.effectiveRoutineReviewed,
                         "updatedBy" to uid,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
