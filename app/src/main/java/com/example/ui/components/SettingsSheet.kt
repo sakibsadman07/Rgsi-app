@@ -97,7 +97,7 @@ fun SettingsSheet(
     departments: List<DepartmentEntry> = DefaultScheduleData.defaultDepartments,
     teachersInDepartment: List<TeacherEntry> = emptyList(),
     onSelectDepartment: (String) -> Unit = {},
-    onSelectTeacher: (String?) -> Unit = {}
+    onSelectTeacher: (TeacherEntry?) -> Unit = {}
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -145,10 +145,18 @@ fun SettingsSheet(
 
             // Teacher View (Optional — institute-wide searchable picker)
             var showTeacherPicker by remember { mutableStateOf(false) }
-            val currentTeacher = remember(teachersInDepartment, preferences.selectedTeacherId) {
-                preferences.selectedTeacherId?.let { tid ->
-                    teachersInDepartment.firstOrNull { it.id == tid && it.active }
-                }
+            val currentTeacher = remember(
+                teachersInDepartment,
+                preferences.selectedTeacherId,
+                preferences.selectedTeacherName,
+                preferences.selectedTeacherAbbr
+            ) {
+                TeacherEntry.findSaved(
+                    teachers = teachersInDepartment,
+                    savedId = preferences.selectedTeacherId,
+                    savedName = preferences.selectedTeacherName,
+                    savedAbbr = preferences.selectedTeacherAbbr
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -187,8 +195,13 @@ fun SettingsSheet(
                 TeacherPickerDialog(
                     teachers = teachersInDepartment,
                     selectedTeacherId = preferences.selectedTeacherId,
+                    selectedTeacherName = preferences.selectedTeacherName,
+                    selectedTeacherAbbr = preferences.selectedTeacherAbbr,
                     strings = strings,
-                    onSelect = { picked -> onSelectTeacher(picked.id) },
+                    onSelect = { picked ->
+                        onSelectTeacher(picked)
+                        onDismiss()
+                    },
                     onClear = { onSelectTeacher(null) },
                     onDismiss = { showTeacherPicker = false }
                 )

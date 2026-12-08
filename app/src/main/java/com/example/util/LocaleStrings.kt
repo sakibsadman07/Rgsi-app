@@ -696,6 +696,23 @@ class AppStrings(val lang: AppLanguage) {
         "রুটিনটি “Admin review needed” হিসেবে চিহ্নিত করা হয়েছে।"
     else
         "Routine marked as “Admin review needed”."
+
+    // Teacher selection validation & local storage error messages
+    val selectTeacherError = "Select a teacher"
+    val selectTeacherErrorDetail = if (bn)
+        "Select a teacher — অনুগ্রহ করে একজন teacher নির্বাচন করুন অথবা নিচ থেকে Department বেছে নিন।"
+    else
+        "Select a teacher to continue, or choose a Department below."
+    val selectDepartmentError = if (bn)
+        "অনুগ্রহ করে একটি Department নির্বাচন করুন।"
+    else
+        "Please select a department to continue."
+    val confirmSelectionBtn = if (bn) "নির্বাচন নিশ্চিত করুন" else "Select"
+    val selectedStateBadge = if (bn) "নির্বাচিত" else "Selected"
+    val storageErrorTitle = if (bn)
+        "নির্বাচন সেভ বা লোড করতে সমস্যা হয়েছে"
+    else
+        "Could not save or load selection"
 }
 
 

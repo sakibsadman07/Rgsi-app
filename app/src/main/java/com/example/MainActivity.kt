@@ -85,6 +85,7 @@ import com.example.data.DefaultScheduleData
 import com.example.data.PreferencesRepository
 import com.example.data.RgsiRepository
 import com.example.data.SyncSnapshot
+import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.example.notifications.ReminderScheduleResult
@@ -308,13 +309,23 @@ private fun GuestAppShell(
     val scope = rememberCoroutineScope()
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
 
+    val storageError by prefsRepo.storageError.collectAsStateWithLifecycle()
     val allTeachers = DefaultScheduleData.defaultTeachers
-    val selectedTeacher = remember(preferences.selectedTeacherId) {
-        preferences.selectedTeacherId?.let { tid -> allTeachers.firstOrNull { it.id == tid && it.active } }
+    val selectedTeacher = remember(
+        preferences.selectedTeacherId,
+        preferences.selectedTeacherName,
+        preferences.selectedTeacherAbbr
+    ) {
+        TeacherEntry.findSaved(
+            teachers = allTeachers,
+            savedId = preferences.selectedTeacherId,
+            savedName = preferences.selectedTeacherName,
+            savedAbbr = preferences.selectedTeacherAbbr
+        )
     }
 
-    // First-time setup screen until the user picks a Teacher OR a Department (saved locally in DataStore)
-    if (preferences.selectedDepartmentId == null && selectedTeacher == null) {
+    // First-time setup screen until the user taps Continue with a Teacher OR a Department (saved locally in DataStore)
+    if (!preferences.setupCompleted || (preferences.selectedDepartmentId == null && selectedTeacher == null)) {
         SetupScreen(
             departments = DefaultScheduleData.defaultDepartments,
             teachers = allTeachers,
@@ -325,8 +336,20 @@ private fun GuestAppShell(
                     prefsRepo.setLanguage(next)
                 }
             },
-            onComplete = { deptId, teacherId ->
-                scope.launch { prefsRepo.completeSetup(deptId, teacherId) }
+            onComplete = { deptId, teacher ->
+                scope.launch { prefsRepo.completeSetup(deptId, teacher) }
+            },
+            initialSelectedDepartmentId = preferences.selectedDepartmentId,
+            initialSelectedTeacherId = preferences.selectedTeacherId,
+            initialSelectedTeacherName = preferences.selectedTeacherName,
+            initialSelectedTeacherAbbr = preferences.selectedTeacherAbbr,
+            storageError = storageError,
+            onClearStorageError = { prefsRepo.clearStorageError() },
+            onTeacherDraftChanged = { teacher ->
+                scope.launch { prefsRepo.saveSetupTeacherDraft(teacher) }
+            },
+            onDepartmentDraftChanged = { deptId ->
+                scope.launch { prefsRepo.saveSetupDepartmentDraft(deptId) }
             }
         )
         return
@@ -366,6 +389,13 @@ private fun GuestAppShell(
     var nowMinuteMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var examTickMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var lastReminderResult by remember { mutableStateOf<ReminderScheduleResult?>(null) }
+    val guestSnackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(storageError) {
+        val err = storageError ?: return@LaunchedEffect
+        guestSnackbarHostState.showSnackbar("${strings.storageErrorTitle}: $err")
+        prefsRepo.clearStorageError()
+    }
 
     // Single shared lifecycle-aware minute clock (automatically pauses when app is backgrounded)
     LaunchedEffect(lifecycleOwner) {
@@ -463,6 +493,7 @@ private fun GuestAppShell(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(guestSnackbarHostState) },
                 topBar = {
                     FloatingGlassTopBar(
                         title = if (isTeacherMode) strings.teacherScheduleTitle else strings.appTitle,
@@ -531,8 +562,8 @@ private fun GuestAppShell(
                                 savedDepartmentId = preferences.selectedDepartmentId,
                                 nowMillis = nowMinuteMillis,
                                 strings = strings,
-                                onChangeTeacher = { newTid ->
-                                    scope.launch { prefsRepo.setSelectedTeacher(newTid) }
+                                onChangeTeacher = { newTeacher ->
+                                    scope.launch { prefsRepo.setSelectedTeacher(newTeacher) }
                                 },
                                 onSwitchToStudentView = { deptId ->
                                     scope.launch { prefsRepo.setSelectedDepartment(deptId, clearTeacher = true) }
@@ -645,7 +676,7 @@ private fun GuestAppShell(
                     prefsRepo.setSelectedDepartment(newDeptId, clearTeacher = true)
                 }
             },
-            onSelectTeacher = { tid -> scope.launch { prefsRepo.setSelectedTeacher(tid) } }
+            onSelectTeacher = { teacher -> scope.launch { prefsRepo.setSelectedTeacher(teacher) } }
         )
     }
 }
@@ -714,18 +745,37 @@ private fun AuthenticatedAppShell(
     val lifecycleOwner = LocalLifecycleOwner.current
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
 
-    val selectedTeacher = remember(allTeachers, preferences.selectedTeacherId) {
-        preferences.selectedTeacherId?.let { tid -> allTeachers.firstOrNull { it.id == tid && it.active } }
+    val storageError by vm.storageError.collectAsStateWithLifecycle()
+    val selectedTeacher = remember(
+        allTeachers,
+        preferences.selectedTeacherId,
+        preferences.selectedTeacherName,
+        preferences.selectedTeacherAbbr
+    ) {
+        TeacherEntry.findSaved(
+            teachers = allTeachers,
+            savedId = preferences.selectedTeacherId,
+            savedName = preferences.selectedTeacherName,
+            savedAbbr = preferences.selectedTeacherAbbr
+        )
     }
 
     // First-time setup screen backed by live cloud departments & teachers (shows newly added admin entries!)
-    if (preferences.selectedDepartmentId == null && selectedTeacher == null) {
+    if (!preferences.setupCompleted || (preferences.selectedDepartmentId == null && selectedTeacher == null)) {
         SetupScreen(
             departments = allDepartments,
             teachers = allTeachers,
             strings = strings,
             onToggleLanguage = { vm.toggleLanguage() },
-            onComplete = { deptId, teacherId -> vm.completeSetup(deptId, teacherId) }
+            onComplete = { deptId, teacher -> vm.completeSetup(deptId, teacher) },
+            initialSelectedDepartmentId = preferences.selectedDepartmentId,
+            initialSelectedTeacherId = preferences.selectedTeacherId,
+            initialSelectedTeacherName = preferences.selectedTeacherName,
+            initialSelectedTeacherAbbr = preferences.selectedTeacherAbbr,
+            storageError = storageError,
+            onClearStorageError = { vm.clearStorageError() },
+            onTeacherDraftChanged = { teacher -> vm.saveSetupTeacherDraft(teacher) },
+            onDepartmentDraftChanged = { deptId -> vm.saveSetupDepartmentDraft(deptId) }
         )
         return
     }
@@ -785,6 +835,12 @@ private fun AuthenticatedAppShell(
         val msg = feedback ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg.text)
         vm.clearFeedback()
+    }
+
+    LaunchedEffect(storageError) {
+        val err = storageError ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar("${strings.storageErrorTitle}: $err")
+        vm.clearStorageError()
     }
 
     val navItems = remember(strings) {
@@ -875,7 +931,7 @@ private fun AuthenticatedAppShell(
                                 savedDepartmentId = preferences.selectedDepartmentId,
                                 nowMillis = nowMillis,
                                 strings = strings,
-                                onChangeTeacher = { newTid -> vm.selectTeacher(newTid) },
+                                onChangeTeacher = { newTeacher -> vm.selectTeacher(newTeacher) },
                                 onSwitchToStudentView = { deptId -> vm.selectDepartment(deptId, clearTeacher = true) }
                             )
                         } else when (currentTab) {

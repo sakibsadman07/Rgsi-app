@@ -104,7 +104,7 @@ fun TeacherScheduleScreen(
     savedDepartmentId: String?,
     nowMillis: Long,
     strings: AppStrings,
-    onChangeTeacher: (String) -> Unit,
+    onChangeTeacher: (TeacherEntry) -> Unit,
     onSwitchToStudentView: (departmentId: String) -> Unit
 ) {
     val accent = LocalAccentGradient.current
@@ -552,8 +552,10 @@ fun TeacherScheduleScreen(
         TeacherPickerDialog(
             teachers = allTeachers,
             selectedTeacherId = selectedTeacher.id,
+            selectedTeacherName = selectedTeacher.name,
+            selectedTeacherAbbr = selectedTeacher.abbreviation,
             strings = strings,
-            onSelect = { picked -> onChangeTeacher(picked.id) },
+            onSelect = { picked -> onChangeTeacher(picked) },
             onDismiss = { showTeacherPicker = false }
         )
     }

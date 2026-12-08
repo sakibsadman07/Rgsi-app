@@ -129,7 +129,10 @@ data class UserPreferences(
     val notificationsEnabled: Boolean = false,
     val uiScale: Float = 1.0f,
     val selectedDepartmentId: String? = null,
-    val selectedTeacherId: String? = null
+    val selectedTeacherId: String? = null,
+    val selectedTeacherName: String? = null,
+    val selectedTeacherAbbr: String? = null,
+    val setupCompleted: Boolean = false
 )
 
 @Immutable
@@ -202,6 +205,39 @@ data class TeacherEntry(
                     seen.putIfAbsent(t.identityKey, t)
                 }
             return seen.values.toList()
+        }
+
+        /**
+         * Resolves a persisted teacher selection safely across offline bundled IDs and
+         * Firestore cloud document IDs: matches by exact active ID first, then falls back
+         * to normalized full name + abbreviation (`identityKey`), then abbreviation/name.
+         */
+        fun findSaved(
+            teachers: List<TeacherEntry>,
+            savedId: String?,
+            savedName: String? = null,
+            savedAbbr: String? = null
+        ): TeacherEntry? {
+            val activeList = teachers.filter { it.active && it.name.isNotBlank() }
+            val cleanId = savedId?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanName = savedName?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanAbbr = savedAbbr?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanId == null && cleanName == null && cleanAbbr == null) return null
+
+            if (cleanId != null) {
+                activeList.firstOrNull { it.id == cleanId }?.let { return it }
+            }
+            if (cleanName != null && cleanAbbr != null) {
+                val targetKey = "${cleanName.lowercase()}|${cleanAbbr.uppercase()}"
+                activeList.firstOrNull { it.identityKey == targetKey }?.let { return it }
+            }
+            if (cleanName != null) {
+                activeList.firstOrNull { it.name.trim().equals(cleanName, ignoreCase = true) }?.let { return it }
+            }
+            if (cleanAbbr != null) {
+                activeList.firstOrNull { it.abbreviation.trim().equals(cleanAbbr, ignoreCase = true) }?.let { return it }
+            }
+            return null
         }
     }
 }

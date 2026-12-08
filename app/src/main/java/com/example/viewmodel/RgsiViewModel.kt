@@ -51,6 +51,10 @@ class RgsiViewModel(
             initialValue = UserPreferences()
         )
 
+    val storageError: StateFlow<String?> = prefsRepo.storageError
+
+    fun clearStorageError() = prefsRepo.clearStorageError()
+
     private val _isAdmin = MutableStateFlow(false)
     val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
 
@@ -159,9 +163,12 @@ class RgsiViewModel(
             when (raw) {
                 is UiState.Success -> {
                     val teachers = (tState as? UiState.Success)?.data?.items.orEmpty()
-                    val selectedTeacher = prefs.selectedTeacherId?.let { tid ->
-                        teachers.firstOrNull { it.id == tid && it.active }
-                    }
+                    val selectedTeacher = TeacherEntry.findSaved(
+                        teachers = teachers,
+                        savedId = prefs.selectedTeacherId,
+                        savedName = prefs.selectedTeacherName,
+                        savedAbbr = prefs.selectedTeacherAbbr
+                    )
                     val filtered = if (selectedTeacher != null) {
                         // Teacher View: search across ALL departments' real routine entries
                         raw.data.items.filter { it.matchesTeacher(selectedTeacher) }
@@ -304,8 +311,37 @@ class RgsiViewModel(
         viewModelScope.launch { prefsRepo.setCustomColorHex(hex) }
     }
 
-    fun completeSetup(departmentId: String?, teacherId: String?) {
-        viewModelScope.launch { prefsRepo.completeSetup(departmentId, teacherId) }
+    fun saveSetupTeacherDraft(teacher: TeacherEntry?) {
+        viewModelScope.launch {
+            prefsRepo.saveSetupTeacherDraft(teacher).onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save teacher selection.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun saveSetupDepartmentDraft(departmentId: String?) {
+        viewModelScope.launch {
+            prefsRepo.saveSetupDepartmentDraft(departmentId).onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save department selection.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun completeSetup(departmentId: String?, teacher: TeacherEntry?) {
+        viewModelScope.launch {
+            prefsRepo.completeSetup(departmentId, teacher).onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save setup selection.",
+                    isError = true
+                )
+            }
+        }
     }
 
     /**
@@ -314,12 +350,24 @@ class RgsiViewModel(
      */
     fun selectDepartment(departmentId: String, clearTeacher: Boolean = true) {
         viewModelScope.launch {
-            prefsRepo.setSelectedDepartment(departmentId, clearTeacher = clearTeacher)
+            prefsRepo.setSelectedDepartment(departmentId, clearTeacher = clearTeacher).onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save department selection.",
+                    isError = true
+                )
+            }
         }
     }
 
-    fun selectTeacher(teacherId: String?) {
-        viewModelScope.launch { prefsRepo.setSelectedTeacher(teacherId) }
+    fun selectTeacher(teacher: TeacherEntry?) {
+        viewModelScope.launch {
+            prefsRepo.setSelectedTeacher(teacher).onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save teacher selection.",
+                    isError = true
+                )
+            }
+        }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
