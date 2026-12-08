@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,19 +24,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,24 +56,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
 import com.example.data.DefaultScheduleData
+import com.example.data.DepartmentEntry
 import com.example.data.ExamEntry
 import com.example.data.NoticeEntry
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
+import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.data.parseHexColor
+import com.example.ui.components.EmptyStateCard
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
 @Composable
 fun AdminScreen(
+    departmentsState: UiState<SyncSnapshot<DepartmentEntry>>,
+    teachersState: UiState<SyncSnapshot<TeacherEntry>>,
     routineState: UiState<SyncSnapshot<RoutineEntry>>,
     examsState: UiState<SyncSnapshot<ExamEntry>>,
     noticesState: UiState<SyncSnapshot<NoticeEntry>>,
+    initialDepartmentId: String,
     isMutating: Boolean,
     strings: AppStrings,
     onBack: () -> Unit,
     onSeedDefaults: () -> Unit,
+    onSaveDepartment: (DepartmentEntry, Boolean, () -> Unit) -> Unit,
+    onToggleDepartmentActive: (String, Boolean) -> Unit,
+    onUpdateDepartmentOrder: (String, Int) -> Unit,
+    onDeleteDepartment: (String) -> Unit,
+    onSaveTeacher: (TeacherEntry, Boolean, () -> Unit) -> Unit,
+    onDeleteTeacher: (String) -> Unit,
     onSaveRoutine: (RoutineEntry, Boolean, () -> Unit) -> Unit,
     onDeleteRoutine: (String) -> Unit,
     onSaveExam: (ExamEntry, Boolean, () -> Unit) -> Unit,
@@ -78,14 +96,48 @@ fun AdminScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var sectionIndex by remember { mutableIntStateOf(0) } // 0 = Routine, 1 = Exams, 2 = Notices
+    // 0 = Routine, 1 = Exams, 2 = Notices, 3 = Teachers, 4 = Departments
+    var sectionIndex by remember { mutableIntStateOf(0) }
     var editingRoutine by remember { mutableStateOf<Pair<RoutineEntry?, Boolean>?>(null) }
     var editingExam by remember { mutableStateOf<Pair<ExamEntry?, Boolean>?>(null) }
     var editingNotice by remember { mutableStateOf<Pair<NoticeEntry?, Boolean>?>(null) }
+    var editingTeacher by remember { mutableStateOf<Pair<TeacherEntry?, Boolean>?>(null) }
+    var editingDepartment by remember { mutableStateOf<Pair<DepartmentEntry?, Boolean>?>(null) }
 
+    val deptSnap = (departmentsState as? UiState.Success)?.data
+    val teacherSnap = (teachersState as? UiState.Success)?.data
     val routineSnap = (routineState as? UiState.Success)?.data
     val examsSnap = (examsState as? UiState.Success)?.data
     val noticesSnap = (noticesState as? UiState.Success)?.data
+
+    val allDepartments = remember(deptSnap) {
+        (deptSnap?.items?.takeIf { it.isNotEmpty() } ?: DefaultScheduleData.defaultDepartments)
+            .sortedWith(compareBy<DepartmentEntry> { it.displayOrder }.thenBy { it.nameEn.lowercase() })
+    }
+    val allTeachers = remember(teacherSnap) {
+        teacherSnap?.items.orEmpty().sortedBy { it.name.lowercase() }
+    }
+
+    var activeDeptFilterId by remember(initialDepartmentId) {
+        mutableStateOf(
+            initialDepartmentId.takeIf { id -> allDepartments.any { it.id == id } }
+                ?: allDepartments.firstOrNull()?.id
+                ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+        )
+    }
+
+    LaunchedEffect(allDepartments) {
+        if (allDepartments.isNotEmpty() && allDepartments.none { it.id == activeDeptFilterId }) {
+            activeDeptFilterId = allDepartments.first().id
+        }
+    }
+
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        labelColor = MaterialTheme.colorScheme.onSurface,
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+    )
 
     Column(
         modifier = Modifier
@@ -96,11 +148,11 @@ fun AdminScreen(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        // Section selector + actions
+        // Header + Seed button
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -132,36 +184,71 @@ fun AdminScreen(
                 }
             }
 
+            // Scrollable 5-tab bar + Add button
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = sectionIndex == 0,
-                    onClick = { sectionIndex = 0 },
-                    label = { Text(strings.tabRoutine) },
-                    modifier = Modifier.testTag("admin_tab_routine")
-                )
-                FilterChip(
-                    selected = sectionIndex == 1,
-                    onClick = { sectionIndex = 1 },
-                    label = { Text(strings.tabExams) },
-                    modifier = Modifier.testTag("admin_tab_exams")
-                )
-                FilterChip(
-                    selected = sectionIndex == 2,
-                    onClick = { sectionIndex = 2 },
-                    label = { Text(strings.tabNotices) },
-                    modifier = Modifier.testTag("admin_tab_notices")
-                )
-                Spacer(Modifier.weight(1f))
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = sectionIndex == 0,
+                            onClick = { sectionIndex = 0 },
+                            label = { Text(strings.tabRoutine) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("admin_tab_routine")
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = sectionIndex == 1,
+                            onClick = { sectionIndex = 1 },
+                            label = { Text(strings.tabExams) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("admin_tab_exams")
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = sectionIndex == 2,
+                            onClick = { sectionIndex = 2 },
+                            label = { Text(strings.tabNotices) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("admin_tab_notices")
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = sectionIndex == 3,
+                            onClick = { sectionIndex = 3 },
+                            label = { Text(strings.tabTeachers) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("admin_tab_teachers")
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = sectionIndex == 4,
+                            onClick = { sectionIndex = 4 },
+                            label = { Text(strings.tabDepartments) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("admin_tab_departments")
+                        )
+                    }
+                }
+
                 Button(
                     onClick = {
                         when (sectionIndex) {
                             0 -> editingRoutine = null to false
                             1 -> editingExam = null to false
-                            else -> editingNotice = null to false
+                            2 -> editingNotice = null to false
+                            3 -> editingTeacher = null to false
+                            else -> editingDepartment = null to false
                         }
                     },
                     enabled = !isMutating,
@@ -173,6 +260,38 @@ fun AdminScreen(
                     Text(strings.add, style = MaterialTheme.typography.labelMedium)
                 }
             }
+
+            // Department scope filter bar for Routine / Exams / Notices / Teachers
+            if (sectionIndex in 0..3) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = strings.adminFilterDeptLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(allDepartments, key = { "adm_dept_chip_${it.id}" }) { dept ->
+                            FilterChip(
+                                selected = activeDeptFilterId == dept.id,
+                                onClick = { activeDeptFilterId = dept.id },
+                                label = {
+                                    Text(
+                                        text = if (dept.active) dept.nameEn else "${dept.nameEn} (${strings.adminInactiveLabel})",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier.testTag("admin_filter_dept_${dept.id}")
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         LazyColumn(
@@ -182,74 +301,152 @@ fun AdminScreen(
         ) {
             when (sectionIndex) {
                 0 -> {
-                    val items = routineSnap?.items.orEmpty()
+                    val items = routineSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
                     val isCloud = routineSnap?.isFromCloud == true
-                    items(items, key = { "adm_r_${it.id}" }) { entry ->
-                        AdminItemRow(
-                            colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
-                            title = if (entry.freePeriod) strings.freePeriodLabel else entry.subject,
-                            subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
-                            meta = if (entry.freePeriod) "" else "${entry.teacherCode} • ${strings.room} ${entry.room}",
-                            enabled = !isMutating,
-                            onEdit = { editingRoutine = entry to isCloud },
-                            onDelete = if (isCloud) ({ onDeleteRoutine(entry.id) }) else null
-                        )
+                    if (items.isEmpty()) {
+                        item(key = "adm_r_empty") {
+                            EmptyStateCard(
+                                title = strings.deptRoutineEmptyTitle,
+                                subtitle = strings.adminSubtitle
+                            )
+                        }
+                    } else {
+                        items(items, key = { "adm_r_${it.id}" }) { entry ->
+                            AdminItemRow(
+                                colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
+                                title = if (entry.freePeriod) strings.freePeriodLabel else entry.subject,
+                                subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
+                                meta = if (entry.freePeriod) "" else "${entry.teacher} (${entry.teacherCode}) • ${strings.room} ${entry.room}",
+                                enabled = !isMutating,
+                                onEdit = { editingRoutine = entry to isCloud },
+                                onDelete = if (isCloud) ({ onDeleteRoutine(entry.id) }) else null
+                            )
+                        }
                     }
                 }
 
                 1 -> {
-                    val items = examsSnap?.items.orEmpty()
+                    val items = examsSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
                     val isCloud = examsSnap?.isFromCloud == true
-                    items(items, key = { "adm_e_${it.id}" }) { exam ->
-                        AdminItemRow(
-                            colorHex = DefaultScheduleData.resolveSubjectColorHex(exam.subject, exam.subjectColorHex),
-                            title = "${exam.subject} (${exam.subjectCode})",
-                            subtitle = LocaleUtils.formatIsoDate(exam.dateIso, strings.lang, includeDay = true),
-                            meta = LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang),
-                            enabled = !isMutating,
-                            onEdit = { editingExam = exam to isCloud },
-                            onDelete = if (isCloud) ({ onDeleteExam(exam.id) }) else null
-                        )
+                    if (items.isEmpty()) {
+                        item(key = "adm_e_empty") {
+                            EmptyStateCard(
+                                title = strings.deptExamsEmptyTitle,
+                                subtitle = strings.adminSubtitle
+                            )
+                        }
+                    } else {
+                        items(items, key = { "adm_e_${it.id}" }) { exam ->
+                            AdminItemRow(
+                                colorHex = DefaultScheduleData.resolveSubjectColorHex(exam.subject, exam.subjectColorHex),
+                                title = "${exam.subject} (${exam.subjectCode})",
+                                subtitle = LocaleUtils.formatIsoDate(exam.dateIso, strings.lang, includeDay = true),
+                                meta = LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang),
+                                enabled = !isMutating,
+                                onEdit = { editingExam = exam to isCloud },
+                                onDelete = if (isCloud) ({ onDeleteExam(exam.id) }) else null
+                            )
+                        }
+                    }
+                }
+
+                2 -> {
+                    val items = noticesSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
+                    val isCloud = noticesSnap?.isFromCloud == true
+                    if (items.isEmpty()) {
+                        item(key = "adm_n_empty") {
+                            EmptyStateCard(
+                                title = strings.deptNoticesEmptyTitle,
+                                subtitle = strings.adminSubtitle
+                            )
+                        }
+                    } else {
+                        items(items, key = { "adm_n_${it.id}" }) { notice ->
+                            AdminItemRow(
+                                colorHex = if (notice.pinned) "#0F766E" else "#64748B",
+                                title = notice.title,
+                                subtitle = LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang),
+                                meta = notice.body,
+                                enabled = !isMutating,
+                                onEdit = { editingNotice = notice to isCloud },
+                                onDelete = if (isCloud) ({ onDeleteNotice(notice.id) }) else null,
+                                extraAction = if (isCloud) {
+                                    {
+                                        IconButton(
+                                            onClick = { onToggleNoticePin(notice.id, !notice.pinned) },
+                                            enabled = !isMutating
+                                        ) {
+                                            Icon(
+                                                imageVector = if (notice.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                                contentDescription = strings.pinned,
+                                                tint = if (notice.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                } else null
+                            )
+                        }
+                    }
+                }
+
+                3 -> {
+                    val items = allTeachers.filter { it.departmentId == activeDeptFilterId }
+                    val isCloud = teacherSnap?.isFromCloud == true
+                    if (items.isEmpty()) {
+                        item(key = "adm_t_empty") {
+                            EmptyStateCard(
+                                title = strings.noTeachersInDept,
+                                subtitle = strings.adminSubtitle
+                            )
+                        }
+                    } else {
+                        items(items, key = { "adm_t_${it.id}" }) { teacher ->
+                            AdminItemRow(
+                                colorHex = if (teacher.active) "#0284C7" else "#64748B",
+                                title = teacher.displayLabel,
+                                subtitle = if (teacher.active) strings.adminActiveLabel else strings.adminInactiveLabel,
+                                meta = if (teacher.abbreviation.isNotBlank()) "Code: ${teacher.abbreviation}" else "",
+                                enabled = !isMutating,
+                                onEdit = { editingTeacher = teacher to isCloud },
+                                onDelete = if (isCloud) ({ onDeleteTeacher(teacher.id) }) else null
+                            )
+                        }
                     }
                 }
 
                 else -> {
-                    val items = noticesSnap?.items.orEmpty()
-                    val isCloud = noticesSnap?.isFromCloud == true
-                    items(items, key = { "adm_n_${it.id}" }) { notice ->
-                        AdminItemRow(
-                            colorHex = if (notice.pinned) "#0F766E" else "#64748B",
-                            title = notice.title,
-                            subtitle = LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang),
-                            meta = notice.body,
+                    val isCloud = deptSnap?.isFromCloud == true
+                    items(allDepartments, key = { "adm_d_${it.id}" }) { dept ->
+                        AdminDepartmentRow(
+                            dept = dept,
+                            isCloud = isCloud,
                             enabled = !isMutating,
-                            onEdit = { editingNotice = notice to isCloud },
-                            onDelete = if (isCloud) ({ onDeleteNotice(notice.id) }) else null,
-                            extraAction = if (isCloud) {
-                                {
-                                    IconButton(
-                                        onClick = { onToggleNoticePin(notice.id, !notice.pinned) },
-                                        enabled = !isMutating
-                                    ) {
-                                        Icon(
-                                            imageVector = if (notice.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                            contentDescription = strings.pinned,
-                                            tint = if (notice.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                            strings = strings,
+                            onMoveUp = {
+                                if (dept.displayOrder > 0) {
+                                    onUpdateDepartmentOrder(dept.id, dept.displayOrder - 1)
                                 }
-                            } else null
+                            },
+                            onMoveDown = {
+                                onUpdateDepartmentOrder(dept.id, dept.displayOrder + 1)
+                            },
+                            onToggleActive = { next -> onToggleDepartmentActive(dept.id, next) },
+                            onEdit = { editingDepartment = dept to isCloud },
+                            onDelete = if (isCloud) ({ onDeleteDepartment(dept.id) }) else null
                         )
                     }
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+            item { Spacer(Modifier.height(28.dp)) }
         }
     }
 
     editingRoutine?.let { (initial, isCloud) ->
         RoutineEditorDialog(
             initial = initial,
+            defaultDepartmentId = activeDeptFilterId,
+            departments = allDepartments,
+            teachers = allTeachers,
             strings = strings,
             isSaving = isMutating,
             onDismiss = { editingRoutine = null },
@@ -264,6 +461,8 @@ fun AdminScreen(
     editingExam?.let { (initial, isCloud) ->
         ExamEditorDialog(
             initial = initial,
+            defaultDepartmentId = activeDeptFilterId,
+            departments = allDepartments,
             strings = strings,
             isSaving = isMutating,
             onDismiss = { editingExam = null },
@@ -278,6 +477,8 @@ fun AdminScreen(
     editingNotice?.let { (initial, isCloud) ->
         NoticeEditorDialog(
             initial = initial,
+            defaultDepartmentId = activeDeptFilterId,
+            departments = allDepartments,
             strings = strings,
             isSaving = isMutating,
             onDismiss = { editingNotice = null },
@@ -287,6 +488,149 @@ fun AdminScreen(
                 }
             }
         )
+    }
+
+    editingTeacher?.let { (initial, isCloud) ->
+        TeacherEditorDialog(
+            initial = initial,
+            defaultDepartmentId = activeDeptFilterId,
+            departments = allDepartments,
+            strings = strings,
+            isSaving = isMutating,
+            onDismiss = { editingTeacher = null },
+            onSave = { updated ->
+                onSaveTeacher(updated, isCloud && initial != null) {
+                    editingTeacher = null
+                }
+            }
+        )
+    }
+
+    editingDepartment?.let { (initial, isCloud) ->
+        val nextOrder = (allDepartments.maxOfOrNull { it.displayOrder } ?: 0) + 1
+        DepartmentEditorDialog(
+            initial = initial,
+            defaultOrder = nextOrder,
+            strings = strings,
+            isSaving = isMutating,
+            onDismiss = { editingDepartment = null },
+            onSave = { updated ->
+                onSaveDepartment(updated, isCloud && initial != null) {
+                    editingDepartment = null
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AdminDepartmentRow(
+    dept: DepartmentEntry,
+    isCloud: Boolean,
+    enabled: Boolean,
+    strings: AppStrings,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onToggleActive: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_dept_row_${dept.id}"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(parseHexColor(if (dept.active) "#0F766E" else "#64748B"))
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = dept.nameEn,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (dept.nameBn.isNotBlank()) {
+                        Text(
+                            text = dept.nameBn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "${strings.adminDisplayOrderLabel}: ${dept.displayOrder} • ${if (dept.active) strings.adminActiveLabel else strings.adminInactiveLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (isCloud) {
+                    Switch(
+                        checked = dept.active,
+                        onCheckedChange = onToggleActive,
+                        enabled = enabled
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isCloud) {
+                    IconButton(onClick = onMoveUp, enabled = enabled && dept.displayOrder > 0) {
+                        Icon(
+                            imageVector = Icons.Outlined.ArrowUpward,
+                            contentDescription = "Move up",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(onClick = onMoveDown, enabled = enabled) {
+                        Icon(
+                            imageVector = Icons.Outlined.ArrowDownward,
+                            contentDescription = "Move down",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = onEdit, enabled = enabled) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = strings.edit,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete, enabled = enabled) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = strings.delete,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

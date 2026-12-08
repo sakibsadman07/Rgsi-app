@@ -1331,3 +1331,79 @@ fun FloatingGlassTopBar(
     }
 }
 
+/**
+ * Compact frosted glass banner shown when Teacher View filter is active,
+ * allowing one-tap reset back to the full department routine.
+ */
+@Composable
+fun TeacherViewBanner(
+    teacherLabel: String,
+    strings: AppStrings,
+    onClearTeacherView: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentGradient.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("teacher_view_banner"),
+        shape = RoundedCornerShape(16.dp),
+        color = if (accent.isDark) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.50f)
+        } else {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)
+        },
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.teacherViewLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = teacherLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (accent.isDark) 0.35f else 0.85f),
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onClearTeacherView)
+                    .testTag("clear_teacher_view_button")
+            ) {
+                Text(
+                    text = strings.fullRoutineShort,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+

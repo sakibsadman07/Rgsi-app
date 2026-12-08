@@ -64,7 +64,9 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 import com.example.data.AppLanguage
 import com.example.data.DefaultScheduleData
+import com.example.data.DepartmentEntry
 import com.example.data.PerformanceMode
+import com.example.data.TeacherEntry
 import com.example.data.ThemeMode
 import com.example.data.UserPreferences
 import com.example.util.AppStrings
@@ -91,7 +93,11 @@ fun SettingsSheet(
     onSignOut: () -> Unit,
     onSignInSuccess: (() -> Unit)? = null,
     updateState: UpdateCheckState = UpdateCheckState.Idle,
-    onCheckForUpdate: () -> Unit = {}
+    onCheckForUpdate: () -> Unit = {},
+    departments: List<DepartmentEntry> = DefaultScheduleData.defaultDepartments,
+    teachersInDepartment: List<TeacherEntry> = emptyList(),
+    onSelectDepartment: (String) -> Unit = {},
+    onSelectTeacher: (String?) -> Unit = {}
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -136,6 +142,81 @@ fun SettingsSheet(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            // Department selector
+            val activeDepartments = remember(departments) {
+                departments
+                    .filter { it.active }
+                    .sortedWith(compareBy<DepartmentEntry> { it.displayOrder }.thenBy { it.nameEn.lowercase() })
+            }
+            val currentDeptId = preferences.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = strings.departmentLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    activeDepartments.forEach { dept ->
+                        FilterChip(
+                            selected = currentDeptId == dept.id,
+                            onClick = { onSelectDepartment(dept.id) },
+                            label = {
+                                Text(dept.displayLabel(includeBengali = strings.lang == AppLanguage.BN))
+                            },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("settings_dept_${dept.id}")
+                        )
+                    }
+                }
+            }
+
+            // Optional Teacher View filter
+            val activeTeachers = remember(teachersInDepartment) {
+                teachersInDepartment
+                    .filter { it.active }
+                    .sortedBy { it.name.lowercase() }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = strings.teacherViewLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = preferences.selectedTeacherId == null,
+                        onClick = { onSelectTeacher(null) },
+                        label = { Text(strings.teacherViewOff) },
+                        colors = chipColors,
+                        modifier = Modifier.testTag("settings_teacher_none")
+                    )
+                    activeTeachers.forEach { teacher ->
+                        FilterChip(
+                            selected = preferences.selectedTeacherId == teacher.id,
+                            onClick = { onSelectTeacher(teacher.id) },
+                            label = { Text(teacher.displayLabel) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("settings_teacher_${teacher.id}")
+                        )
+                    }
+                }
+                if (activeTeachers.isEmpty()) {
+                    Text(
+                        text = strings.noTeachersInDept,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider()
 
             // Language
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

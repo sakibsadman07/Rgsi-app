@@ -9,6 +9,31 @@ object DefaultScheduleData {
     const val CLASS_START_ISO = "2026-10-11"
     const val CREDIT_URL = "https://sakibsadman.xyz/"
     const val BOOTSTRAP_ADMIN_EMAIL = "sakib.sadman.jim@gmail.com"
+    const val DEFAULT_DEPARTMENT_ID = "photogrammetry"
+
+    val defaultDepartments: List<DepartmentEntry> = listOf(
+        DepartmentEntry(
+            id = "photogrammetry",
+            nameEn = "Photogrammetry",
+            nameBn = "ফটোগ্রামেট্রি",
+            active = true,
+            displayOrder = 1
+        ),
+        DepartmentEntry(
+            id = "land_resources",
+            nameEn = "Land Resources",
+            nameBn = "ল্যান্ড রিসোর্সেস",
+            active = true,
+            displayOrder = 2
+        ),
+        DepartmentEntry(
+            id = "geoinformatics",
+            nameEn = "Geoinformatics",
+            nameBn = "জিওইনফরমেটিক্স",
+            active = true,
+            displayOrder = 3
+        )
+    )
 
     val teachers: List<TeacherMeta> = listOf(
         TeacherMeta("Md. Anamul Haque", "ANA"),
@@ -18,6 +43,28 @@ object DefaultScheduleData {
         TeacherMeta("Md. Musfikur Rahman", "MR"),
         TeacherMeta("Golam Azam", "GA")
     )
+
+    val defaultTeachers: List<TeacherEntry> = listOf(
+        TeacherEntry(id = "pg_ana", departmentId = DEFAULT_DEPARTMENT_ID, name = "Md. Anamul Haque", abbreviation = "ANA", active = true),
+        TeacherEntry(id = "pg_sr", departmentId = DEFAULT_DEPARTMENT_ID, name = "Md. Shahinur Rahman", abbreviation = "SR", active = true),
+        TeacherEntry(id = "pg_ans", departmentId = DEFAULT_DEPARTMENT_ID, name = "Abdur Nur Sardar", abbreviation = "ANS", active = true),
+        TeacherEntry(id = "pg_sh", departmentId = DEFAULT_DEPARTMENT_ID, name = "Md. Saruar Hossain", abbreviation = "SH", active = true),
+        TeacherEntry(id = "pg_mr", departmentId = DEFAULT_DEPARTMENT_ID, name = "Md. Musfikur Rahman", abbreviation = "MR", active = true),
+        TeacherEntry(id = "pg_ga", departmentId = DEFAULT_DEPARTMENT_ID, name = "Golam Azam", abbreviation = "GA", active = true)
+    )
+
+    /** Strict per-department bundled data — NEVER returns another department's schedule as fallback. */
+    fun bundledRoutineForDepartment(departmentId: String): List<RoutineEntry> =
+        if (departmentId == DEFAULT_DEPARTMENT_ID) routineEntries else emptyList()
+
+    fun bundledExamsForDepartment(departmentId: String): List<ExamEntry> =
+        if (departmentId == DEFAULT_DEPARTMENT_ID) examEntries else emptyList()
+
+    fun bundledNoticesForDepartment(departmentId: String): List<NoticeEntry> =
+        if (departmentId == DEFAULT_DEPARTMENT_ID) initialNotices else emptyList()
+
+    fun bundledTeachersForDepartment(departmentId: String): List<TeacherEntry> =
+        defaultTeachers.filter { it.departmentId == departmentId && it.active }
 
     val subjects: List<SubjectMeta> = listOf(
         SubjectMeta("Engineering Drawing", "#7C3AED", "21011"),

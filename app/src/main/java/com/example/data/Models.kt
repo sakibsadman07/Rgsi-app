@@ -127,8 +127,51 @@ data class UserPreferences(
     val swatchIndex: Int = 0,
     val customColorHex: String? = null,
     val notificationsEnabled: Boolean = false,
-    val uiScale: Float = 1.0f
+    val uiScale: Float = 1.0f,
+    val selectedDepartmentId: String? = null,
+    val selectedTeacherId: String? = null
 )
+
+@Immutable
+@Keep
+@IgnoreExtraProperties
+data class DepartmentEntry(
+    @DocumentId val id: String = "",
+    val scope: String = "public",
+    val nameEn: String = "",
+    val nameBn: String = "",
+    val active: Boolean = true,
+    val displayOrder: Int = 0,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun displayLabel(includeBengali: Boolean = true): String {
+        val en = nameEn.trim()
+        val bn = nameBn.trim()
+        return if (includeBengali && bn.isNotEmpty() && !bn.equals(en, ignoreCase = true)) {
+            "$en ($bn)"
+        } else en
+    }
+}
+
+@Immutable
+@Keep
+@IgnoreExtraProperties
+data class TeacherEntry(
+    @DocumentId val id: String = "",
+    val scope: String = "public",
+    val departmentId: String = DefaultScheduleData.DEFAULT_DEPARTMENT_ID,
+    val name: String = "",
+    val abbreviation: String = "",
+    val active: Boolean = true,
+    val updatedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val displayLabel: String
+        get() = if (abbreviation.isNotBlank()) "$name ($abbreviation)" else name
+}
 
 @Immutable
 @Keep
@@ -136,6 +179,7 @@ data class UserPreferences(
 data class RoutineEntry(
     @DocumentId val id: String = "",
     val scope: String = "public",
+    val departmentId: String = DefaultScheduleData.DEFAULT_DEPARTMENT_ID,
     val dayOfWeek: String = "SUNDAY",
     val startPeriod: Int = 1,
     val endPeriod: Int = 1,
@@ -155,6 +199,19 @@ data class RoutineEntry(
     val isCombined: Boolean get() = endPeriod > startPeriod
     val periodCount: Int get() = (endPeriod - startPeriod + 1).coerceAtLeast(1)
     val durationMinutes: Int get() = periodCount * 45
+
+    fun matchesTeacher(selected: TeacherEntry): Boolean {
+        if (freePeriod) return false
+        val entryCode = teacherCode.trim()
+        val entryName = teacher.trim()
+        val targetCode = selected.abbreviation.trim()
+        val targetName = selected.name.trim()
+        if (targetCode.isNotEmpty() && entryCode.equals(targetCode, ignoreCase = true)) return true
+        if (targetName.isNotEmpty() && entryName.equals(targetName, ignoreCase = true)) return true
+        if (targetCode.isNotEmpty() && entryName.equals(targetCode, ignoreCase = true)) return true
+        if (targetName.isNotEmpty() && entryCode.equals(targetName, ignoreCase = true)) return true
+        return false
+    }
 }
 
 @Immutable
@@ -163,6 +220,7 @@ data class RoutineEntry(
 data class ExamEntry(
     @DocumentId val id: String = "",
     val scope: String = "public",
+    val departmentId: String = DefaultScheduleData.DEFAULT_DEPARTMENT_ID,
     val subject: String = "",
     val subjectCode: String = "",
     val subjectColorHex: String = "#0D9488",
@@ -181,6 +239,7 @@ data class ExamEntry(
 data class NoticeEntry(
     @DocumentId val id: String = "",
     val scope: String = "public",
+    val departmentId: String = DefaultScheduleData.DEFAULT_DEPARTMENT_ID,
     val title: String = "",
     val body: String = "",
     val publishedDateIso: String = "2026-10-11",

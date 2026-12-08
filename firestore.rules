@@ -51,8 +51,31 @@ service cloud.firestore {
     }
 
     // --- Entity Validation Blueprints ---
+    function isValidDepartment(data) {
+      return data.scope == 'public' &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 80 &&
+        data.nameBn is string && data.nameBn.size() <= 80 &&
+        data.active is bool &&
+        data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTeacher(data) {
+      return data.scope == 'public' &&
+        isValidId(data.departmentId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.abbreviation is string && data.abbreviation.size() >= 1 && data.abbreviation.size() <= 16 &&
+        data.active is bool &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidRoutineEntry(data) {
       return data.scope == 'public' &&
+        isValidId(data.departmentId) &&
         data.dayOfWeek in ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'] &&
         data.startPeriod is int && data.startPeriod >= 1 && data.startPeriod <= 7 &&
         data.endPeriod is int && data.endPeriod >= data.startPeriod && data.endPeriod <= 7 &&
@@ -72,6 +95,7 @@ service cloud.firestore {
 
     function isValidExamEntry(data) {
       return data.scope == 'public' &&
+        isValidId(data.departmentId) &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
         data.subjectCode is string && data.subjectCode.size() >= 1 && data.subjectCode.size() <= 24 &&
         isValidHexColor(data.subjectColorHex) &&
@@ -86,6 +110,7 @@ service cloud.firestore {
 
     function isValidNoticeEntry(data) {
       return data.scope == 'public' &&
+        isValidId(data.departmentId) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
         data.body is string && data.body.size() >= 1 && data.body.size() <= 3000 &&
         isValidIsoDate(data.publishedDateIso) &&
@@ -103,7 +128,69 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // --- Weekly Class Routine ---
+    // --- Departments ---
+    match /departments/{deptId} {
+      allow get: if isSignedIn() && isValidId(deptId) && existing().scope == 'public';
+      allow list: if isSignedIn() && existing().scope == 'public';
+
+      allow create: if isSignedIn() &&
+        isValidId(deptId) &&
+        incoming().keys().hasAll([
+          'scope', 'nameEn', 'nameBn', 'active', 'displayOrder',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'scope', 'nameEn', 'nameBn', 'active', 'displayOrder',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDepartment(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(deptId) &&
+        isValidDepartment(incoming()) &&
+        incoming().scope == existing().scope &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameEn', 'nameBn', 'active', 'displayOrder', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(deptId) && isAdmin();
+    }
+
+    // --- Teachers (department-scoped) ---
+    match /teachers/{teacherId} {
+      allow get: if isSignedIn() && isValidId(teacherId) && existing().scope == 'public';
+      allow list: if isSignedIn() && existing().scope == 'public';
+
+      allow create: if isSignedIn() &&
+        isValidId(teacherId) &&
+        incoming().keys().hasAll([
+          'scope', 'departmentId', 'name', 'abbreviation', 'active',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'scope', 'departmentId', 'name', 'abbreviation', 'active',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTeacher(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(teacherId) &&
+        isValidTeacher(incoming()) &&
+        incoming().scope == existing().scope &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'departmentId', 'name', 'abbreviation', 'active', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(teacherId) && isAdmin();
+    }
+
+    // --- Weekly Class Routine (department-scoped) ---
     match /routine_entries/{entryId} {
       allow get: if isSignedIn() && isValidId(entryId) && existing().scope == 'public';
       allow list: if isSignedIn() && existing().scope == 'public';
@@ -111,12 +198,12 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         isValidId(entryId) &&
         incoming().keys().hasAll([
-          'scope', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'scope', 'departmentId', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
           'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
           'freePeriod', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'scope', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'scope', 'departmentId', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
           'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
           'note', 'freePeriod', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
@@ -129,7 +216,7 @@ service cloud.firestore {
         incoming().scope == existing().scope &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
+          'departmentId', 'dayOfWeek', 'startPeriod', 'endPeriod', 'startTime', 'endTime',
           'subject', 'subjectColorHex', 'teacher', 'teacherCode', 'room',
           'note', 'freePeriod', 'updatedBy', 'updatedAt'
         ]) &&
@@ -138,7 +225,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(entryId) && isAdmin();
     }
 
-    // --- Exams ---
+    // --- Exams (department-scoped) ---
     match /exams/{examId} {
       allow get: if isSignedIn() && isValidId(examId) && existing().scope == 'public';
       allow list: if isSignedIn() && existing().scope == 'public';
@@ -146,11 +233,11 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         isValidId(examId) &&
         incoming().keys().hasAll([
-          'scope', 'subject', 'subjectCode', 'subjectColorHex',
+          'scope', 'departmentId', 'subject', 'subjectCode', 'subjectColorHex',
           'dateIso', 'startTime', 'endTime', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'scope', 'subject', 'subjectCode', 'subjectColorHex',
+          'scope', 'departmentId', 'subject', 'subjectCode', 'subjectColorHex',
           'dateIso', 'startTime', 'endTime', 'room', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidExamEntry(incoming()) &&
@@ -162,7 +249,7 @@ service cloud.firestore {
         incoming().scope == existing().scope &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'subject', 'subjectCode', 'subjectColorHex',
+          'departmentId', 'subject', 'subjectCode', 'subjectColorHex',
           'dateIso', 'startTime', 'endTime', 'room', 'updatedBy', 'updatedAt'
         ]) &&
         isAdmin();
@@ -170,7 +257,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(examId) && isAdmin();
     }
 
-    // --- Notices ---
+    // --- Notices (department-scoped) ---
     match /notices/{noticeId} {
       allow get: if isSignedIn() && isValidId(noticeId) && existing().scope == 'public';
       allow list: if isSignedIn() && existing().scope == 'public';
@@ -178,11 +265,11 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         isValidId(noticeId) &&
         incoming().keys().hasAll([
-          'scope', 'title', 'body', 'publishedDateIso',
+          'scope', 'departmentId', 'title', 'body', 'publishedDateIso',
           'pinned', 'authorName', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'scope', 'title', 'body', 'publishedDateIso',
+          'scope', 'departmentId', 'title', 'body', 'publishedDateIso',
           'pinned', 'imageUrl', 'authorName', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidNoticeEntry(incoming()) &&
@@ -194,7 +281,7 @@ service cloud.firestore {
         incoming().scope == existing().scope &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'body', 'publishedDateIso', 'pinned',
+          'departmentId', 'title', 'body', 'publishedDateIso', 'pinned',
           'imageUrl', 'authorName', 'updatedBy', 'updatedAt'
         ]) &&
         isAdmin();

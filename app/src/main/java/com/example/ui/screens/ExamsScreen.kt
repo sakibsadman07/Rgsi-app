@@ -149,7 +149,7 @@ fun ExamsScreen(
                 if (exams.isEmpty()) {
                     item(key = "empty") {
                         EmptyStateCard(
-                            title = strings.noExamsTitle,
+                            title = strings.deptExamsEmptyTitle,
                             subtitle = strings.semesterLabel,
                             icon = Icons.Outlined.School
                         )

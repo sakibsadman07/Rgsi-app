@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,14 +39,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
-import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
+import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
@@ -58,12 +60,13 @@ import com.example.util.LocaleUtils
 fun RoutineScreen(
     routineState: UiState<SyncSnapshot<RoutineEntry>>,
     nowMillis: Long,
-    strings: AppStrings
+    strings: AppStrings,
+    departmentHasAnyRoutine: Boolean = true,
+    selectedTeacher: TeacherEntry? = null,
+    onClearTeacherView: () -> Unit = {}
 ) {
     val allEntriesForRollover = remember(routineState) {
-        (routineState as? UiState.Success)?.data?.items
-            ?.takeIf { it.isNotEmpty() }
-            ?: DefaultScheduleData.routineEntries
+        (routineState as? UiState.Success)?.data?.items.orEmpty()
     }
 
     val scheduleResolution = remember(nowMillis / 60_000L, allEntriesForRollover) {
@@ -167,6 +170,16 @@ fun RoutineScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (selectedTeacher != null) {
+                item(key = "teacher_view_banner") {
+                    TeacherViewBanner(
+                        teacherLabel = selectedTeacher.displayLabel,
+                        strings = strings,
+                        onClearTeacherView = onClearTeacherView
+                    )
+                }
+            }
+
             // Subtle rollover notice when automatically showing next working day after 1:15 PM or weekend
             if (isRolledOver && selectedDay == autoTargetDay) {
                 item(key = "rollover_notice") {
@@ -314,13 +327,31 @@ fun RoutineScreen(
                         }
                     }
 
-                    if (selectedDay.isWeekend || selectedDayEntries.isEmpty()) {
+                    if (!departmentHasAnyRoutine) {
+                        item(key = "dept_empty", contentType = "empty") {
+                            EmptyStateCard(
+                                title = strings.deptRoutineEmptyTitle,
+                                subtitle = strings.deptRoutineEmptyDesc,
+                                icon = Icons.Outlined.EventBusy,
+                                modifier = Modifier.testTag("routine_dept_empty_card")
+                            )
+                        }
+                    } else if (selectedDay.isWeekend) {
                         item(key = "weekend_empty", contentType = "empty") {
                             EmptyStateCard(
                                 title = strings.weekendTitle,
                                 subtitle = strings.weekendDesc,
                                 icon = Icons.Outlined.Weekend,
                                 modifier = Modifier.testTag("routine_weekend_card")
+                            )
+                        }
+                    } else if (selectedDayEntries.isEmpty()) {
+                        item(key = "day_empty", contentType = "empty") {
+                            EmptyStateCard(
+                                title = if (selectedTeacher != null) strings.teacherNoClassesTitle else strings.noClassesLabel,
+                                subtitle = if (selectedTeacher != null) strings.teacherNoClassesDesc else strings.freePeriodDesc,
+                                icon = Icons.Outlined.EventBusy,
+                                modifier = Modifier.testTag("routine_day_empty_card")
                             )
                         }
                     } else {

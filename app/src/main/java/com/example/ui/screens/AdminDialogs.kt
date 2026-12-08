@@ -14,6 +14,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,25 +24,72 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
 import com.example.data.DefaultScheduleData
+import com.example.data.DepartmentEntry
 import com.example.data.ExamEntry
 import com.example.data.NoticeEntry
 import com.example.data.RoutineEntry
+import com.example.data.TeacherEntry
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 import java.util.Calendar
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun DepartmentSelectorChips(
+    departments: List<DepartmentEntry>,
+    selectedDepartmentId: String,
+    strings: AppStrings,
+    onSelect: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "${strings.departmentLabel} *",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            departments.sortedBy { it.displayOrder }.forEach { dept ->
+                FilterChip(
+                    selected = selectedDepartmentId == dept.id,
+                    onClick = { onSelect(dept.id) },
+                    label = {
+                        Text(
+                            if (dept.active) dept.nameEn else "${dept.nameEn} (${strings.adminInactiveLabel})"
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun RoutineEditorDialog(
     initial: RoutineEntry?,
+    defaultDepartmentId: String,
+    departments: List<DepartmentEntry>,
+    teachers: List<TeacherEntry>,
     strings: AppStrings,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (RoutineEntry) -> Unit
 ) {
+    var selectedDeptId by remember {
+        mutableStateOf(
+            initial?.departmentId?.takeIf { it.isNotBlank() }
+                ?: defaultDepartmentId.takeIf { it.isNotBlank() }
+                ?: ""
+        )
+    }
     var selectedDay by remember { mutableStateOf(initial?.dayOfWeek ?: "SUNDAY") }
     var startPeriod by remember { mutableStateOf((initial?.startPeriod ?: 1).toString()) }
     var endPeriod by remember { mutableStateOf((initial?.endPeriod ?: 1).toString()) }
@@ -56,6 +104,11 @@ fun RoutineEditorDialog(
     var freePeriod by remember { mutableStateOf(initial?.freePeriod ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    val deptTeachers = remember(teachers, selectedDeptId) {
+        teachers.filter { it.departmentId == selectedDeptId && it.active }
+            .sortedBy { it.name.lowercase() }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "${strings.add} • ${strings.tabRoutine}" else "${strings.edit} • ${strings.tabRoutine}") },
@@ -66,6 +119,12 @@ fun RoutineEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                DepartmentSelectorChips(
+                    departments = departments,
+                    selectedDepartmentId = selectedDeptId,
+                    strings = strings,
+                    onSelect = { selectedDeptId = it }
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ClassDay.classDays.forEach { day ->
                         FilterChip(
@@ -142,10 +201,38 @@ fun RoutineEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (!freePeriod) {
+                    if (deptTeachers.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Quick pick teacher",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                deptTeachers.forEach { t ->
+                                    val picked = teacher.equals(t.name, ignoreCase = true) ||
+                                        (t.abbreviation.isNotBlank() && teacherCode.equals(t.abbreviation, ignoreCase = true))
+                                    FilterChip(
+                                        selected = picked,
+                                        onClick = {
+                                            teacher = t.name
+                                            teacherCode = t.abbreviation
+                                        },
+                                        label = {
+                                            Text(if (t.abbreviation.isNotBlank()) t.abbreviation else t.name)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = teacher,
                         onValueChange = { teacher = it.take(100) },
-                        label = { Text("Teacher") },
+                        label = { Text("Teacher full name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -185,6 +272,8 @@ fun RoutineEditorDialog(
                     val sp = startPeriod.toIntOrNull()
                     val ep = endPeriod.toIntOrNull()
                     when {
+                        selectedDeptId.isBlank() ->
+                            error = strings.adminDeptRequired
                         sp == null || ep == null || sp !in 1..7 || ep !in sp..7 ->
                             error = "Periods must be 1–7 and End >= Start."
                         !LocaleUtils.isValidTime(startTime) || !LocaleUtils.isValidTime(endTime) ->
@@ -198,6 +287,7 @@ fun RoutineEditorDialog(
                             onSave(
                                 RoutineEntry(
                                     id = initial?.id.orEmpty(),
+                                    departmentId = selectedDeptId,
                                     dayOfWeek = selectedDay,
                                     startPeriod = sp,
                                     endPeriod = ep,
@@ -228,11 +318,20 @@ fun RoutineEditorDialog(
 @Composable
 fun ExamEditorDialog(
     initial: ExamEntry?,
+    defaultDepartmentId: String,
+    departments: List<DepartmentEntry>,
     strings: AppStrings,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (ExamEntry) -> Unit
 ) {
+    var selectedDeptId by remember {
+        mutableStateOf(
+            initial?.departmentId?.takeIf { it.isNotBlank() }
+                ?: defaultDepartmentId.takeIf { it.isNotBlank() }
+                ?: ""
+        )
+    }
     var subject by remember { mutableStateOf(initial?.subject ?: "") }
     var subjectCode by remember { mutableStateOf(initial?.subjectCode ?: "") }
     var colorHex by remember { mutableStateOf(initial?.subjectColorHex ?: "#0D9488") }
@@ -252,6 +351,12 @@ fun ExamEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                DepartmentSelectorChips(
+                    departments = departments,
+                    selectedDepartmentId = selectedDeptId,
+                    strings = strings,
+                    onSelect = { selectedDeptId = it }
+                )
                 OutlinedTextField(
                     value = subject,
                     onValueChange = {
@@ -319,6 +424,7 @@ fun ExamEditorDialog(
                 enabled = !isSaving,
                 onClick = {
                     when {
+                        selectedDeptId.isBlank() -> error = strings.adminDeptRequired
                         subject.trim().isEmpty() -> error = "Subject is required."
                         subjectCode.trim().isEmpty() -> error = "Subject code is required."
                         !LocaleUtils.isValidIsoDate(dateIso) -> error = "Date must be YYYY-MM-DD."
@@ -330,6 +436,7 @@ fun ExamEditorDialog(
                             onSave(
                                 ExamEntry(
                                     id = initial?.id.orEmpty(),
+                                    departmentId = selectedDeptId,
                                     subject = subject.trim(),
                                     subjectCode = subjectCode.trim(),
                                     subjectColorHex = colorHex.trim().uppercase(),
@@ -355,6 +462,8 @@ fun ExamEditorDialog(
 @Composable
 fun NoticeEditorDialog(
     initial: NoticeEntry?,
+    defaultDepartmentId: String,
+    departments: List<DepartmentEntry>,
     strings: AppStrings,
     isSaving: Boolean,
     onDismiss: () -> Unit,
@@ -363,6 +472,13 @@ fun NoticeEditorDialog(
     val todayIso = remember {
         val c = Calendar.getInstance()
         LocaleUtils.toIsoDate(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH))
+    }
+    var selectedDeptId by remember {
+        mutableStateOf(
+            initial?.departmentId?.takeIf { it.isNotBlank() }
+                ?: defaultDepartmentId.takeIf { it.isNotBlank() }
+                ?: ""
+        )
     }
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var body by remember { mutableStateOf(initial?.body ?: "") }
@@ -382,6 +498,12 @@ fun NoticeEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                DepartmentSelectorChips(
+                    departments = departments,
+                    selectedDepartmentId = selectedDeptId,
+                    strings = strings,
+                    onSelect = { selectedDeptId = it }
+                )
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(140) },
@@ -434,6 +556,7 @@ fun NoticeEditorDialog(
                 onClick = {
                     val cleanUrl = imageUrl.trim().takeIf { it.isNotEmpty() }
                     when {
+                        selectedDeptId.isBlank() -> error = strings.adminDeptRequired
                         title.trim().isEmpty() -> error = "Title is required."
                         body.trim().isEmpty() -> error = "Description is required."
                         !LocaleUtils.isValidIsoDate(dateIso) -> error = "Date must be YYYY-MM-DD."
@@ -444,12 +567,206 @@ fun NoticeEditorDialog(
                             onSave(
                                 NoticeEntry(
                                     id = initial?.id.orEmpty(),
+                                    departmentId = selectedDeptId,
                                     title = title.trim(),
                                     body = body.trim(),
                                     publishedDateIso = dateIso.trim(),
                                     pinned = pinned,
                                     imageUrl = cleanUrl,
                                     authorName = authorName.trim().ifEmpty { "RGSI Admin" }
+                                )
+                            )
+                        }
+                    }
+                }
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+@Composable
+fun TeacherEditorDialog(
+    initial: TeacherEntry?,
+    defaultDepartmentId: String,
+    departments: List<DepartmentEntry>,
+    strings: AppStrings,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (TeacherEntry) -> Unit
+) {
+    var selectedDeptId by remember {
+        mutableStateOf(
+            initial?.departmentId?.takeIf { it.isNotBlank() }
+                ?: defaultDepartmentId.takeIf { it.isNotBlank() }
+                ?: ""
+        )
+    }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var abbreviation by remember { mutableStateOf(initial?.abbreviation ?: "") }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "${strings.add} • ${strings.tabTeachers}" else "${strings.edit} • ${strings.tabTeachers}") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DepartmentSelectorChips(
+                    departments = departments,
+                    selectedDepartmentId = selectedDeptId,
+                    strings = strings,
+                    onSelect = { selectedDeptId = it }
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(100) },
+                    label = { Text("Full Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = abbreviation,
+                    onValueChange = { abbreviation = it.take(16) },
+                    label = { Text("Abbreviation (e.g. ANA)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (active) strings.adminActiveLabel else strings.adminInactiveLabel,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Switch(checked = active, onCheckedChange = { active = it })
+                }
+                if (error != null) {
+                    Text(error!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    when {
+                        selectedDeptId.isBlank() -> error = strings.adminDeptRequired
+                        name.trim().isEmpty() -> error = "Teacher name is required."
+                        else -> {
+                            error = null
+                            onSave(
+                                TeacherEntry(
+                                    id = initial?.id.orEmpty(),
+                                    departmentId = selectedDeptId,
+                                    name = name.trim(),
+                                    abbreviation = abbreviation.trim().uppercase(),
+                                    active = active
+                                )
+                            )
+                        }
+                    }
+                }
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+@Composable
+fun DepartmentEditorDialog(
+    initial: DepartmentEntry?,
+    defaultOrder: Int,
+    strings: AppStrings,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (DepartmentEntry) -> Unit
+) {
+    var nameEn by remember { mutableStateOf(initial?.nameEn ?: "") }
+    var nameBn by remember { mutableStateOf(initial?.nameBn ?: "") }
+    var orderText by remember { mutableStateOf((initial?.displayOrder ?: defaultOrder).toString()) }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "${strings.add} • ${strings.tabDepartments}" else "${strings.edit} • ${strings.tabDepartments}") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = nameEn,
+                    onValueChange = { nameEn = it.take(80) },
+                    label = { Text("Department Name (English) *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = nameBn,
+                    onValueChange = { nameBn = it.take(80) },
+                    label = { Text("বাংলা নাম (ঐচ্ছিক)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = orderText,
+                    onValueChange = { orderText = it.filter(Char::isDigit).take(4) },
+                    label = { Text(strings.adminDisplayOrderLabel) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (active) strings.adminActiveLabel else strings.adminInactiveLabel,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Switch(checked = active, onCheckedChange = { active = it })
+                }
+                if (error != null) {
+                    Text(error!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    val order = orderText.toIntOrNull()
+                    when {
+                        nameEn.trim().isEmpty() -> error = "English department name is required."
+                        order == null || order !in 0..1000 -> error = "Display order must be 0–1000."
+                        else -> {
+                            error = null
+                            onSave(
+                                DepartmentEntry(
+                                    id = initial?.id.orEmpty(),
+                                    nameEn = nameEn.trim(),
+                                    nameBn = nameBn.trim(),
+                                    active = active,
+                                    displayOrder = order
                                 )
                             )
                         }

@@ -31,6 +31,8 @@ class PreferencesRepository(private val context: Context) {
         val NOTIFIED_CLASS_KEYS = stringSetPreferencesKey("notified_class_keys")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val UI_SCALE = floatPreferencesKey("ui_scale")
+        val SELECTED_DEPARTMENT_ID = stringPreferencesKey("selected_department_id")
+        val SELECTED_TEACHER_ID = stringPreferencesKey("selected_teacher_id")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.rgsiPrefsDataStore.data.map { prefs ->
@@ -44,7 +46,9 @@ class PreferencesRepository(private val context: Context) {
             ),
             customColorHex = prefs[Keys.CUSTOM_COLOR_HEX]?.takeIf { it.isNotBlank() },
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
-            uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
+            uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(MIN_UI_SCALE, MAX_UI_SCALE),
+            selectedDepartmentId = prefs[Keys.SELECTED_DEPARTMENT_ID]?.takeIf { it.isNotBlank() },
+            selectedTeacherId = prefs[Keys.SELECTED_TEACHER_ID]?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -110,6 +114,40 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun recordUpdateCheck(nowMillis: Long) {
         context.rgsiPrefsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = nowMillis }
+    }
+
+    suspend fun completeSetup(departmentId: String, teacherId: String?) {
+        val cleanDept = departmentId.trim()
+        val cleanTeacher = teacherId?.trim()?.takeIf { it.isNotEmpty() }
+        context.rgsiPrefsDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_DEPARTMENT_ID] = cleanDept
+            if (cleanTeacher == null) {
+                prefs.remove(Keys.SELECTED_TEACHER_ID)
+            } else {
+                prefs[Keys.SELECTED_TEACHER_ID] = cleanTeacher
+            }
+        }
+    }
+
+    suspend fun setSelectedDepartment(departmentId: String, clearTeacher: Boolean) {
+        val cleanDept = departmentId.trim()
+        context.rgsiPrefsDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_DEPARTMENT_ID] = cleanDept
+            if (clearTeacher) {
+                prefs.remove(Keys.SELECTED_TEACHER_ID)
+            }
+        }
+    }
+
+    suspend fun setSelectedTeacher(teacherId: String?) {
+        val cleanTeacher = teacherId?.trim()?.takeIf { it.isNotEmpty() }
+        context.rgsiPrefsDataStore.edit { prefs ->
+            if (cleanTeacher == null) {
+                prefs.remove(Keys.SELECTED_TEACHER_ID)
+            } else {
+                prefs[Keys.SELECTED_TEACHER_ID] = cleanTeacher
+            }
+        }
     }
 
     companion object {

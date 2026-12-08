@@ -29,6 +29,8 @@ class RgsiRepository(private val db: FirebaseFirestore) {
     private val auth = Firebase.auth
 
     companion object {
+        const val COLLECTION_DEPARTMENTS = "departments"
+        const val COLLECTION_TEACHERS = "teachers"
         const val COLLECTION_ROUTINE = "routine_entries"
         const val COLLECTION_EXAMS = "exams"
         const val COLLECTION_NOTICES = "notices"
@@ -63,6 +65,86 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             handleFirestoreError(e, OperationType.GET, path)
             false
         }
+    }
+
+    fun observeDepartments(): Flow<SyncSnapshot<DepartmentEntry>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection(COLLECTION_DEPARTMENTS)
+                .whereEqualTo("scope", "public")
+                .snapshots()
+                .map { snapshot ->
+                    val docs = snapshot.toObjects(
+                        DepartmentEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(compareBy<DepartmentEntry> { it.displayOrder }.thenBy { it.nameEn.lowercase() })
+
+                    if (docs.isEmpty()) {
+                        SyncSnapshot(
+                            items = DefaultScheduleData.defaultDepartments,
+                            isFromCache = snapshot.metadata.isFromCache,
+                            isFromCloud = false
+                        )
+                    } else {
+                        SyncSnapshot(
+                            items = docs,
+                            isFromCache = snapshot.metadata.isFromCache,
+                            isFromCloud = true
+                        )
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(ex, OperationType.LIST, COLLECTION_DEPARTMENTS)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeTeachers(): Flow<SyncSnapshot<TeacherEntry>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection(COLLECTION_TEACHERS)
+                .whereEqualTo("scope", "public")
+                .snapshots()
+                .map { snapshot ->
+                    val docs = snapshot.toObjects(
+                        TeacherEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(compareBy<TeacherEntry> { it.name.lowercase() }.thenBy { it.abbreviation.lowercase() })
+
+                    if (docs.isEmpty()) {
+                        SyncSnapshot(
+                            items = DefaultScheduleData.defaultTeachers,
+                            isFromCache = snapshot.metadata.isFromCache,
+                            isFromCloud = false
+                        )
+                    } else {
+                        SyncSnapshot(
+                            items = docs,
+                            isFromCache = snapshot.metadata.isFromCache,
+                            isFromCloud = true
+                        )
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val ex = firestoreError ?: (error as? Exception)
+                    if (ex != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(ex, OperationType.LIST, COLLECTION_TEACHERS)
+                    }
+                    throw error
+                }
+        )
     }
 
     fun observeRoutine(): Flow<SyncSnapshot<RoutineEntry>> = flow {
@@ -192,11 +274,211 @@ class RgsiRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    // --- Admin CRUD: Departments ---
+    suspend fun saveDepartment(entry: DepartmentEntry, isExistingCloudDoc: Boolean): Result<Unit> {
+        var docPath = COLLECTION_DEPARTMENTS
+        return try {
+            val uid = requireUserId()
+            val nameEn = entry.nameEn.trim()
+            require(nameEn.isNotEmpty() && nameEn.length <= 80) {
+                "Department English name is required (max 80 chars)."
+            }
+            val nameBn = entry.nameBn.trim().take(80)
+            require(entry.displayOrder in 0..1000) {
+                "Display order must be between 0 and 1000."
+            }
+
+            val slugId = if (entry.id.isNotBlank() && isValidDocId(entry.id)) {
+                entry.id
+            } else {
+                val base = nameEn.lowercase()
+                    .replace(Regex("[^a-z0-9]+"), "_")
+                    .trim('_')
+                    .take(48)
+                if (base.isNotEmpty() && isValidDocId(base)) base else db.collection(COLLECTION_DEPARTMENTS).document().id
+            }
+            val docRef = db.collection(COLLECTION_DEPARTMENTS).document(slugId)
+            docPath = docRef.path
+
+            if (isExistingCloudDoc) {
+                docRef.update(
+                    mapOf(
+                        "nameEn" to nameEn,
+                        "nameBn" to nameBn,
+                        "active" to entry.active,
+                        "displayOrder" to entry.displayOrder,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "scope" to "public",
+                        "nameEn" to nameEn,
+                        "nameBn" to nameBn,
+                        "active" to entry.active,
+                        "displayOrder" to entry.displayOrder,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isExistingCloudDoc) OperationType.UPDATE else OperationType.CREATE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleDepartmentActive(deptId: String, active: Boolean): Result<Unit> {
+        val docPath = "$COLLECTION_DEPARTMENTS/$deptId"
+        return try {
+            val uid = requireUserId()
+            require(isValidDocId(deptId)) { "Invalid department ID." }
+            db.collection(COLLECTION_DEPARTMENTS).document(deptId).update(
+                mapOf(
+                    "active" to active,
+                    "updatedBy" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDepartmentOrder(deptId: String, displayOrder: Int): Result<Unit> {
+        val docPath = "$COLLECTION_DEPARTMENTS/$deptId"
+        return try {
+            val uid = requireUserId()
+            require(isValidDocId(deptId)) { "Invalid department ID." }
+            require(displayOrder in 0..1000) { "Display order must be 0..1000." }
+            db.collection(COLLECTION_DEPARTMENTS).document(deptId).update(
+                mapOf(
+                    "displayOrder" to displayOrder,
+                    "updatedBy" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteDepartment(deptId: String): Result<Unit> {
+        val docPath = "$COLLECTION_DEPARTMENTS/$deptId"
+        return try {
+            requireUserId()
+            require(isValidDocId(deptId)) { "Invalid department ID." }
+            db.collection(COLLECTION_DEPARTMENTS).document(deptId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- Admin CRUD: Teachers ---
+    suspend fun saveTeacher(entry: TeacherEntry, isExistingCloudDoc: Boolean): Result<Unit> {
+        var docPath = COLLECTION_TEACHERS
+        return try {
+            val uid = requireUserId()
+            val deptId = entry.departmentId.trim()
+            require(isValidDocId(deptId)) { "Department selection is required." }
+            val name = entry.name.trim()
+            require(name.isNotEmpty() && name.length <= 100) {
+                "Teacher full name is required (max 100 chars)."
+            }
+            val abbr = entry.abbreviation.trim().uppercase()
+            require(abbr.isNotEmpty() && abbr.length <= 16) {
+                "Teacher abbreviation is required (max 16 chars)."
+            }
+
+            val docRef = if (entry.id.isNotBlank() && isValidDocId(entry.id)) {
+                db.collection(COLLECTION_TEACHERS).document(entry.id)
+            } else {
+                db.collection(COLLECTION_TEACHERS).document()
+            }
+            docPath = docRef.path
+
+            if (isExistingCloudDoc) {
+                docRef.update(
+                    mapOf(
+                        "departmentId" to deptId,
+                        "name" to name,
+                        "abbreviation" to abbr,
+                        "active" to entry.active,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "scope" to "public",
+                        "departmentId" to deptId,
+                        "name" to name,
+                        "abbreviation" to abbr,
+                        "active" to entry.active,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isExistingCloudDoc) OperationType.UPDATE else OperationType.CREATE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteTeacher(teacherId: String): Result<Unit> {
+        val docPath = "$COLLECTION_TEACHERS/$teacherId"
+        return try {
+            requireUserId()
+            require(isValidDocId(teacherId)) { "Invalid teacher ID." }
+            db.collection(COLLECTION_TEACHERS).document(teacherId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
     // --- Admin CRUD: Routine ---
     suspend fun saveRoutineEntry(entry: RoutineEntry, isExistingCloudDoc: Boolean): Result<Unit> {
         var docPath = COLLECTION_ROUTINE
         return try {
             val uid = requireUserId()
+            val cleanDeptId = entry.departmentId.trim()
+            require(isValidDocId(cleanDeptId)) { "Department selection is required." }
             val cleanDay = entry.dayOfWeek.uppercase()
             require(cleanDay in listOf("SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY")) {
                 "Day must be Sunday through Thursday."
@@ -229,6 +511,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
 
             if (isExistingCloudDoc) {
                 val updateMap = mutableMapOf<String, Any?>(
+                    "departmentId" to cleanDeptId,
                     "dayOfWeek" to cleanDay,
                     "startPeriod" to entry.startPeriod,
                     "endPeriod" to entry.endPeriod,
@@ -248,6 +531,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             } else {
                 val createMap = mapOf<String, Any?>(
                     "scope" to "public",
+                    "departmentId" to cleanDeptId,
                     "dayOfWeek" to cleanDay,
                     "startPeriod" to entry.startPeriod,
                     "endPeriod" to entry.endPeriod,
@@ -299,6 +583,8 @@ class RgsiRepository(private val db: FirebaseFirestore) {
         var docPath = COLLECTION_EXAMS
         return try {
             val uid = requireUserId()
+            val cleanDeptId = entry.departmentId.trim()
+            require(isValidDocId(cleanDeptId)) { "Department selection is required." }
             val subject = entry.subject.trim()
             require(subject.isNotEmpty() && subject.length <= 100) {
                 "Exam subject is required (max 100 chars)."
@@ -328,6 +614,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
 
             if (isExistingCloudDoc) {
                 val updateMap = mapOf<String, Any?>(
+                    "departmentId" to cleanDeptId,
                     "subject" to subject,
                     "subjectCode" to code,
                     "subjectColorHex" to colorHex,
@@ -342,6 +629,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             } else {
                 val createMap = mapOf<String, Any?>(
                     "scope" to "public",
+                    "departmentId" to cleanDeptId,
                     "subject" to subject,
                     "subjectCode" to code,
                     "subjectColorHex" to colorHex,
@@ -388,6 +676,8 @@ class RgsiRepository(private val db: FirebaseFirestore) {
         var docPath = COLLECTION_NOTICES
         return try {
             val uid = requireUserId()
+            val cleanDeptId = entry.departmentId.trim()
+            require(isValidDocId(cleanDeptId)) { "Department selection is required." }
             val title = entry.title.trim()
             require(title.isNotEmpty() && title.length <= 140) {
                 "Notice title is required (max 140 chars)."
@@ -418,6 +708,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
 
             if (isExistingCloudDoc) {
                 val updateMap = mapOf<String, Any?>(
+                    "departmentId" to cleanDeptId,
                     "title" to title,
                     "body" to body,
                     "publishedDateIso" to entry.publishedDateIso.trim(),
@@ -431,6 +722,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             } else {
                 val createMap = mapOf<String, Any?>(
                     "scope" to "public",
+                    "departmentId" to cleanDeptId,
                     "title" to title,
                     "body" to body,
                     "publishedDateIso" to entry.publishedDateIso.trim(),
@@ -499,10 +791,43 @@ class RgsiRepository(private val db: FirebaseFirestore) {
         return try {
             val uid = requireUserId()
             val batch = db.batch()
+            DefaultScheduleData.defaultDepartments.forEach { dept ->
+                val ref = db.collection(COLLECTION_DEPARTMENTS).document(dept.id)
+                batch.set(
+                    ref,
+                    mapOf(
+                        "scope" to "public",
+                        "nameEn" to dept.nameEn,
+                        "nameBn" to dept.nameBn,
+                        "active" to dept.active,
+                        "displayOrder" to dept.displayOrder,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            DefaultScheduleData.defaultTeachers.forEach { teacher ->
+                val ref = db.collection(COLLECTION_TEACHERS).document(teacher.id)
+                batch.set(
+                    ref,
+                    mapOf(
+                        "scope" to "public",
+                        "departmentId" to teacher.departmentId,
+                        "name" to teacher.name,
+                        "abbreviation" to teacher.abbreviation,
+                        "active" to teacher.active,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
             DefaultScheduleData.routineEntries.forEach { entry ->
                 val ref = db.collection(COLLECTION_ROUTINE).document(entry.id)
                 val map = mapOf<String, Any?>(
                     "scope" to "public",
+                    "departmentId" to entry.departmentId,
                     "dayOfWeek" to entry.dayOfWeek,
                     "startPeriod" to entry.startPeriod,
                     "endPeriod" to entry.endPeriod,
@@ -525,6 +850,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                 val ref = db.collection(COLLECTION_EXAMS).document(exam.id)
                 val map = mapOf<String, Any?>(
                     "scope" to "public",
+                    "departmentId" to exam.departmentId,
                     "subject" to exam.subject,
                     "subjectCode" to exam.subjectCode,
                     "subjectColorHex" to exam.subjectColorHex,
@@ -542,6 +868,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                 val ref = db.collection(COLLECTION_NOTICES).document(notice.id)
                 val map = mapOf<String, Any?>(
                     "scope" to "public",
+                    "departmentId" to notice.departmentId,
                     "title" to notice.title,
                     "body" to notice.body,
                     "publishedDateIso" to notice.publishedDateIso,

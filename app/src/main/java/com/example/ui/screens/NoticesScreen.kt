@@ -89,7 +89,7 @@ fun NoticesScreen(
                 if (snap.items.isEmpty()) {
                     item(key = "empty") {
                         EmptyStateCard(
-                            title = strings.noNoticesTitle,
+                            title = strings.deptNoticesEmptyTitle,
                             subtitle = strings.noNoticesDesc,
                             icon = Icons.Outlined.Campaign
                         )

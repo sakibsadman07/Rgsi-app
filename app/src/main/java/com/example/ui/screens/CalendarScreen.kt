@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.Icon
@@ -54,10 +55,12 @@ import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
+import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
+import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
@@ -75,7 +78,10 @@ fun CalendarScreen(
     routineState: UiState<SyncSnapshot<RoutineEntry>>,
     examsState: UiState<SyncSnapshot<ExamEntry>>,
     nowMillis: Long,
-    strings: AppStrings
+    strings: AppStrings,
+    departmentHasAnyRoutine: Boolean = true,
+    selectedTeacher: TeacherEntry? = null,
+    onClearTeacherView: () -> Unit = {}
 ) {
     val todayCal = remember(nowMillis / 60_000L) {
         Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -145,6 +151,16 @@ fun CalendarScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (selectedTeacher != null) {
+            item(key = "teacher_view_banner") {
+                TeacherViewBanner(
+                    teacherLabel = selectedTeacher.displayLabel,
+                    strings = strings,
+                    onClearTeacherView = onClearTeacherView
+                )
+            }
+        }
+
         // Month Calendar Card
         item(key = "calendar_card") {
             val accent = LocalAccentGradient.current
@@ -423,7 +439,15 @@ fun CalendarScreen(
         }
 
         // Regular classes on selected date
-        if (selectedDayOfWeek.isWeekend) {
+        if (!departmentHasAnyRoutine && routineState is UiState.Success) {
+            item(key = "cal_dept_empty") {
+                EmptyStateCard(
+                    title = strings.deptRoutineEmptyTitle,
+                    subtitle = strings.deptRoutineEmptyDesc,
+                    icon = Icons.Outlined.EventBusy
+                )
+            }
+        } else if (selectedDayOfWeek.isWeekend) {
             item(key = "cal_weekend") {
                 EmptyStateCard(
                     title = strings.weekendTitle,
@@ -446,6 +470,14 @@ fun CalendarScreen(
                     strings = strings,
                     status = if (isSelectedToday) LocaleUtils.computeClassStatus(entry, nowMillis) else null,
                     nowMillis = if (isSelectedToday) nowMillis else null
+                )
+            }
+        } else if (selectedTeacher != null && routineState is UiState.Success) {
+            item(key = "cal_teacher_empty") {
+                EmptyStateCard(
+                    title = strings.teacherNoClassesTitle,
+                    subtitle = strings.teacherNoClassesDesc,
+                    icon = Icons.Outlined.EventBusy
                 )
             }
         }

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppLanguage
+import com.example.data.DefaultScheduleData
+import com.example.data.DepartmentEntry
 import com.example.data.ExamEntry
 import com.example.data.NoticeEntry
 import com.example.data.PerformanceMode
@@ -11,6 +13,7 @@ import com.example.data.PreferencesRepository
 import com.example.data.RgsiRepository
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
+import com.example.data.TeacherEntry
 import com.example.data.ThemeMode
 import com.example.data.UiState
 import com.example.data.UserPreferences
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -64,7 +68,44 @@ class RgsiViewModel(
 
     private var lastCheckedMinute: Long = -1L
 
-    val routineState: StateFlow<UiState<SyncSnapshot<RoutineEntry>>> = repository.observeRoutine()
+    val departmentsState: StateFlow<UiState<SyncSnapshot<DepartmentEntry>>> = repository.observeDepartments()
+        .map<SyncSnapshot<DepartmentEntry>, UiState<SyncSnapshot<DepartmentEntry>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            emit(UiState.Error(root.localizedMessage ?: "Failed to load departments."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Success(
+                SyncSnapshot(DefaultScheduleData.defaultDepartments, isFromCache = false, isFromCloud = false)
+            )
+        )
+
+    val teachersState: StateFlow<UiState<SyncSnapshot<TeacherEntry>>> = repository.observeTeachers()
+        .map<SyncSnapshot<TeacherEntry>, UiState<SyncSnapshot<TeacherEntry>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            emit(UiState.Error(root.localizedMessage ?: "Failed to load teachers."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Success(
+                SyncSnapshot(DefaultScheduleData.defaultTeachers, isFromCache = false, isFromCloud = false)
+            )
+        )
+
+    // Raw full cloud streams (for Admin Panel multi-department management)
+    val rawRoutineState: StateFlow<UiState<SyncSnapshot<RoutineEntry>>> = repository.observeRoutine()
         .map<SyncSnapshot<RoutineEntry>, UiState<SyncSnapshot<RoutineEntry>>> { UiState.Success(it) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -80,7 +121,7 @@ class RgsiViewModel(
             initialValue = UiState.Loading
         )
 
-    val examsState: StateFlow<UiState<SyncSnapshot<ExamEntry>>> = repository.observeExams()
+    val rawExamsState: StateFlow<UiState<SyncSnapshot<ExamEntry>>> = repository.observeExams()
         .map<SyncSnapshot<ExamEntry>, UiState<SyncSnapshot<ExamEntry>>> { UiState.Success(it) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -96,7 +137,7 @@ class RgsiViewModel(
             initialValue = UiState.Loading
         )
 
-    val noticesState: StateFlow<UiState<SyncSnapshot<NoticeEntry>>> = repository.observeNotices()
+    val rawNoticesState: StateFlow<UiState<SyncSnapshot<NoticeEntry>>> = repository.observeNotices()
         .map<SyncSnapshot<NoticeEntry>, UiState<SyncSnapshot<NoticeEntry>>> { UiState.Success(it) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -107,6 +148,70 @@ class RgsiViewModel(
             emit(UiState.Error(root.localizedMessage ?: "Failed to load notices."))
         }
         .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    // Strict department-scoped + optional teacher-filtered routine (NEVER falls back to another department!)
+    val routineState: StateFlow<UiState<SyncSnapshot<RoutineEntry>>> =
+        combine(rawRoutineState, teachersState, preferences) { raw, tState, prefs ->
+            when (raw) {
+                is UiState.Success -> {
+                    val deptId = prefs.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+                    val deptItems = raw.data.items.filter { it.departmentId == deptId }
+                    val teachers = (tState as? UiState.Success)?.data?.items.orEmpty()
+                    val selectedTeacher = prefs.selectedTeacherId?.let { tid ->
+                        teachers.firstOrNull { it.id == tid && it.departmentId == deptId }
+                    }
+                    val filtered = if (selectedTeacher != null) {
+                        deptItems.filter { it.matchesTeacher(selectedTeacher) }
+                    } else deptItems
+                    UiState.Success(raw.data.copy(items = filtered))
+                }
+                else -> raw
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    val departmentHasAnyRoutine: StateFlow<Boolean> =
+        combine(rawRoutineState, preferences) { raw, prefs ->
+            val deptId = prefs.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+            (raw as? UiState.Success)?.data?.items?.any { it.departmentId == deptId } ?: true
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = true
+        )
+
+    val examsState: StateFlow<UiState<SyncSnapshot<ExamEntry>>> =
+        combine(rawExamsState, preferences) { raw, prefs ->
+            when (raw) {
+                is UiState.Success -> {
+                    val deptId = prefs.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+                    UiState.Success(raw.data.copy(items = raw.data.items.filter { it.departmentId == deptId }))
+                }
+                else -> raw
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    val noticesState: StateFlow<UiState<SyncSnapshot<NoticeEntry>>> =
+        combine(rawNoticesState, preferences) { raw, prefs ->
+            when (raw) {
+                is UiState.Success -> {
+                    val deptId = prefs.selectedDepartmentId ?: DefaultScheduleData.DEFAULT_DEPARTMENT_ID
+                    UiState.Success(raw.data.copy(items = raw.data.items.filter { it.departmentId == deptId }))
+                }
+                else -> raw
+            }
+        }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = UiState.Loading
@@ -195,6 +300,29 @@ class RgsiViewModel(
 
     fun setCustomColorHex(hex: String?) {
         viewModelScope.launch { prefsRepo.setCustomColorHex(hex) }
+    }
+
+    fun completeSetup(departmentId: String, teacherId: String?) {
+        viewModelScope.launch { prefsRepo.completeSetup(departmentId, teacherId) }
+    }
+
+    /**
+     * Switches department and automatically clears the previous teacher selection
+     * if that teacher does not exist in the new department's active teacher list.
+     */
+    fun selectDepartment(departmentId: String) {
+        viewModelScope.launch {
+            val currentTeacherId = preferences.value.selectedTeacherId
+            val allTeachers = (teachersState.value as? UiState.Success)?.data?.items.orEmpty()
+            val existsInNewDept = currentTeacherId != null && allTeachers.any {
+                it.id == currentTeacherId && it.departmentId == departmentId && it.active
+            }
+            prefsRepo.setSelectedDepartment(departmentId, clearTeacher = !existsInNewDept)
+        }
+    }
+
+    fun selectTeacher(teacherId: String?) {
+        viewModelScope.launch { prefsRepo.setSelectedTeacher(teacherId) }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
@@ -357,6 +485,136 @@ class RgsiViewModel(
         }
     }
 
+    // --- Admin Actions: Departments (server-confirmed only) ---
+    fun saveDepartment(entry: DepartmentEntry, isExistingCloudDoc: Boolean, onDone: () -> Unit = {}) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveDepartment(entry, isExistingCloudDoc)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "Department সফলভাবে সেভ হয়েছে।"
+                    else
+                        "Department saved successfully."
+                )
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save department on server.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun toggleDepartmentActive(deptId: String, active: Boolean) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.toggleDepartmentActive(deptId, active)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "Department অবস্থা সফলভাবে আপডেট হয়েছে।"
+                    else
+                        "Department status updated."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Update failed.", isError = true)
+            }
+        }
+    }
+
+    fun updateDepartmentOrder(deptId: String, newOrder: Int) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.updateDepartmentOrder(deptId, newOrder.coerceIn(0, 1000))
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "Display order সফলভাবে সেভ হয়েছে।"
+                    else
+                        "Display order saved."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Order update failed.", isError = true)
+            }
+        }
+    }
+
+    fun deleteDepartment(deptId: String) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.deleteDepartment(deptId)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "Department মুছে ফেলা হয়েছে।"
+                    else
+                        "Department deleted."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Delete failed.", isError = true)
+            }
+        }
+    }
+
+    // --- Admin Actions: Teachers (server-confirmed only) ---
+    fun saveTeacher(entry: TeacherEntry, isExistingCloudDoc: Boolean, onDone: () -> Unit = {}) {
+        if (!_isAdmin.value) {
+            _feedback.value = StatusBannerMessage("Unauthorized: Admin access required.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveTeacher(entry, isExistingCloudDoc)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "Teacher সফলভাবে সেভ হয়েছে।"
+                    else
+                        "Teacher saved successfully."
+                )
+                onDone()
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(
+                    err.localizedMessage ?: "Failed to save teacher on server.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun deleteTeacher(teacherId: String) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.deleteTeacher(teacherId)
+            _isMutating.value = false
+            result.onSuccess {
+                _feedback.value = StatusBannerMessage(
+                    if (preferences.value.language == AppLanguage.BN)
+                        "Teacher মুছে ফেলা হয়েছে।"
+                    else
+                        "Teacher deleted."
+                )
+            }.onFailure { err ->
+                _feedback.value = StatusBannerMessage(err.localizedMessage ?: "Delete failed.", isError = true)
+            }
+        }
+    }
+
     fun seedDefault2026Data() {
         if (!_isAdmin.value) return
         viewModelScope.launch {
@@ -366,9 +624,9 @@ class RgsiViewModel(
             result.onSuccess {
                 _feedback.value = StatusBannerMessage(
                     if (preferences.value.language == AppLanguage.BN)
-                        "২০২৬-এর ডিফল্ট রুটিন, পরীক্ষা ও নোটিশ ক্লাউডে সিঙ্ক হয়েছে।"
+                        "Department, Teacher এবং ২০২৬-এর ডিফল্ট ডাটা ক্লাউডে সিঙ্ক হয়েছে।"
                     else
-                        "Official 2026 routine, exams, and welcome notice synced to cloud."
+                        "Departments, teachers, and 2026 default data synced to cloud."
                 )
             }.onFailure { err ->
                 _feedback.value = StatusBannerMessage(

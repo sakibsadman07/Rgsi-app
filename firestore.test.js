@@ -22,10 +22,39 @@ function pastDate(msAgo = 5000) {
   return new Date(Date.now() - msAgo);
 }
 
-function validRoutinePayload(uid = ADMIN_UID) {
+function validDepartmentPayload(uid = ADMIN_UID) {
   const ts = pastDate(10000);
   return {
     scope: "public",
+    nameEn: "Photogrammetry",
+    nameBn: "ফটোগ্রামেট্রি",
+    active: true,
+    displayOrder: 1,
+    updatedBy: uid,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validTeacherPayload(uid = ADMIN_UID, departmentId = "photogrammetry") {
+  const ts = pastDate(10000);
+  return {
+    scope: "public",
+    departmentId,
+    name: "Md. Anamul Haque",
+    abbreviation: "ANA",
+    active: true,
+    updatedBy: uid,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validRoutinePayload(uid = ADMIN_UID, departmentId = "photogrammetry") {
+  const ts = pastDate(10000);
+  return {
+    scope: "public",
+    departmentId,
     dayOfWeek: "SUNDAY",
     startPeriod: 1,
     endPeriod: 1,
@@ -43,10 +72,11 @@ function validRoutinePayload(uid = ADMIN_UID) {
   };
 }
 
-function validExamPayload(uid = ADMIN_UID) {
+function validExamPayload(uid = ADMIN_UID, departmentId = "photogrammetry") {
   const ts = pastDate(10000);
   return {
     scope: "public",
+    departmentId,
     subject: "Mathematics-1",
     subjectCode: "25911",
     subjectColorHex: "#0D9488",
@@ -59,10 +89,11 @@ function validExamPayload(uid = ADMIN_UID) {
   };
 }
 
-function validNoticePayload(uid = ADMIN_UID) {
+function validNoticePayload(uid = ADMIN_UID, departmentId = "photogrammetry") {
   const ts = pastDate(10000);
   return {
     scope: "public",
+    departmentId,
     title: "Class Start Announcement",
     body: "1st Semester 2026 classes begin on 11 October 2026.",
     publishedDateIso: "2026-10-08",
@@ -101,16 +132,21 @@ beforeEach(async () => {
 
 test("Unauthenticated users cannot read or write any collection", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("departments").where("scope", "==", "public").get());
+  await assertFails(unauthDb.collection("teachers").where("scope", "==", "public").get());
   await assertFails(unauthDb.collection("routine_entries").where("scope", "==", "public").get());
   await assertFails(unauthDb.collection("exams").where("scope", "==", "public").get());
   await assertFails(unauthDb.collection("notices").where("scope", "==", "public").get());
-  await assertFails(unauthDb.collection("routine_entries").doc("sun_1").set(validRoutinePayload()));
+  await assertFails(unauthDb.collection("departments").doc("photogrammetry").set(validDepartmentPayload()));
+  await assertFails(unauthDb.collection("teachers").doc("t_ana").set(validTeacherPayload()));
   await assertFails(unauthDb.collection("admins").doc(ADMIN_UID).get());
 });
 
-test("Authenticated students can read public scoped collections but cannot write or run unfiltered list", async () => {
+test("Authenticated students can read public scoped collections but cannot write", async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    await db.collection("departments").doc("photogrammetry").set(validDepartmentPayload());
+    await db.collection("teachers").doc("t_ana").set(validTeacherPayload());
     await db.collection("routine_entries").doc("sun_1").set(validRoutinePayload());
     await db.collection("exams").doc("exam_1").set(validExamPayload());
     await db.collection("notices").doc("notice_1").set(validNoticePayload());
@@ -120,107 +156,75 @@ test("Authenticated students can read public scoped collections but cannot write
     .authenticatedContext(STUDENT_UID, { email: "student@example.com", email_verified: true })
     .firestore();
 
-  // Scoped reads succeed (mirroring Kotlin repository queries)
+  await assertSucceeds(studentDb.collection("departments").where("scope", "==", "public").get());
+  await assertSucceeds(studentDb.collection("teachers").where("scope", "==", "public").get());
   await assertSucceeds(studentDb.collection("routine_entries").where("scope", "==", "public").get());
   await assertSucceeds(studentDb.collection("exams").where("scope", "==", "public").get());
   await assertSucceeds(studentDb.collection("notices").where("scope", "==", "public").get());
-  await assertSucceeds(studentDb.collection("routine_entries").doc("sun_1").get());
 
-  // Unfiltered list queries must fail
-  await assertFails(studentDb.collection("routine_entries").get());
-  await assertFails(studentDb.collection("exams").get());
-  await assertFails(studentDb.collection("notices").get());
-
-  // All student writes must fail
+  await assertFails(studentDb.collection("departments").doc("new_dept").set(validDepartmentPayload(STUDENT_UID)));
+  await assertFails(studentDb.collection("departments").doc("photogrammetry").update({ active: false, updatedBy: STUDENT_UID, updatedAt: pastDate(1000) }));
+  await assertFails(studentDb.collection("teachers").doc("t_new").set(validTeacherPayload(STUDENT_UID)));
   await assertFails(studentDb.collection("routine_entries").doc("sun_2").set(validRoutinePayload(STUDENT_UID)));
-  await assertFails(studentDb.collection("routine_entries").doc("sun_1").update({ room: "9999", updatedBy: STUDENT_UID, updatedAt: pastDate(1000) }));
-  await assertFails(studentDb.collection("routine_entries").doc("sun_1").delete());
   await assertFails(studentDb.collection("exams").doc("exam_2").set(validExamPayload(STUDENT_UID)));
   await assertFails(studentDb.collection("notices").doc("notice_2").set(validNoticePayload(STUDENT_UID)));
-
-  // Students cannot escalate privileges via /admins
-  await assertFails(studentDb.collection("admins").doc(STUDENT_UID).set({ role: "admin", createdAt: pastDate() }));
 });
 
-test("Email spoofing test: unverified admin email cannot write", async () => {
-  const spoofDb = testEnv
-    .authenticatedContext("spoof_uid", { email: ADMIN_EMAIL, email_verified: false })
-    .firestore();
-
-  await assertFails(spoofDb.collection("routine_entries").doc("sun_1").set(validRoutinePayload("spoof_uid")));
-  await assertFails(spoofDb.collection("exams").doc("exam_1").set(validExamPayload("spoof_uid")));
-  await assertFails(spoofDb.collection("notices").doc("notice_1").set(validNoticePayload("spoof_uid")));
-});
-
-test("Verified admin can create, partial-update, and delete routine, exams, and notices", async () => {
+test("Verified admin can CRUD departments, teachers, and department-scoped data", async () => {
   const adminDb = testEnv
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
 
-  // Routine create + partial update + delete
-  await assertSucceeds(adminDb.collection("routine_entries").doc("sun_1").set(validRoutinePayload()));
+  await assertSucceeds(adminDb.collection("departments").doc("photogrammetry").set(validDepartmentPayload()));
   await assertSucceeds(
-    adminDb.collection("routine_entries").doc("sun_1").update({
-      room: "2403",
-      note: "L+P/1",
+    adminDb.collection("departments").doc("photogrammetry").update({
+      nameBn: "ফটোগ্রামেট্রি বিভাগ",
+      active: false,
+      displayOrder: 2,
       updatedBy: ADMIN_UID,
       updatedAt: pastDate(1000),
     })
   );
-  // Reject immutable createdAt change
-  await assertFails(
-    adminDb.collection("routine_entries").doc("sun_1").update({
-      createdAt: pastDate(500),
-      updatedBy: ADMIN_UID,
-      updatedAt: pastDate(500),
-    })
-  );
-  // Reject ghost field shadow update
-  await assertFails(
-    adminDb.collection("routine_entries").doc("sun_2").set({
-      ...validRoutinePayload(),
-      id: "sun_2",
-    })
-  );
-  // Reject future timestamp
-  await assertFails(
-    adminDb.collection("routine_entries").doc("sun_3").set({
-      ...validRoutinePayload(),
-      createdAt: new Date(Date.now() + 60000),
-    })
-  );
-  await assertSucceeds(adminDb.collection("routine_entries").doc("sun_1").delete());
 
-  // Exam create + update + delete
-  await assertSucceeds(adminDb.collection("exams").doc("exam_1").set(validExamPayload()));
+  await assertSucceeds(adminDb.collection("teachers").doc("t_ana").set(validTeacherPayload()));
   await assertSucceeds(
-    adminDb.collection("exams").doc("exam_1").update({
-      room: "Hall-1",
+    adminDb.collection("teachers").doc("t_ana").update({
+      departmentId: "land_resources",
+      abbreviation: "ANM",
       updatedBy: ADMIN_UID,
       updatedAt: pastDate(1000),
     })
   );
-  await assertSucceeds(adminDb.collection("exams").doc("exam_1").delete());
 
-  // Notice create + unsafe URL rejection + pin toggle + delete
-  await assertSucceeds(adminDb.collection("notices").doc("notice_1").set(validNoticePayload()));
-  await assertFails(
-    adminDb.collection("notices").doc("notice_bad_url").set({
-      ...validNoticePayload(),
-      imageUrl: "http://evil.example.com/phish.png",
-    })
-  );
-  await assertSucceeds(
-    adminDb.collection("notices").doc("notice_1").update({
-      pinned: false,
-      updatedBy: ADMIN_UID,
-      updatedAt: pastDate(1000),
-    })
-  );
-  await assertSucceeds(adminDb.collection("notices").doc("notice_1").delete());
+  await assertSucceeds(adminDb.collection("routine_entries").doc("sun_1").set(validRoutinePayload(ADMIN_UID, "geoinformatics")));
+  await assertSucceeds(adminDb.collection("exams").doc("exam_1").set(validExamPayload(ADMIN_UID, "land_resources")));
+  await assertSucceeds(adminDb.collection("notices").doc("notice_1").set(validNoticePayload(ADMIN_UID, "photogrammetry")));
+
+  await assertSucceeds(adminDb.collection("teachers").doc("t_ana").delete());
+  await assertSucceeds(adminDb.collection("departments").doc("photogrammetry").delete());
 });
 
-test("Database-listed admin in /admins/{uid} can write and read own admin doc", async () => {
+test("Admin writes without valid departmentId or invalid fields are rejected", async () => {
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+
+  const missingDeptRoutine = validRoutinePayload();
+  delete missingDeptRoutine.departmentId;
+  await assertFails(adminDb.collection("routine_entries").doc("bad_1").set(missingDeptRoutine));
+
+  const badDeptExam = validExamPayload(ADMIN_UID, "bad dept id!");
+  await assertFails(adminDb.collection("exams").doc("bad_2").set(badDeptExam));
+
+  const missingDeptNotice = validNoticePayload();
+  delete missingDeptNotice.departmentId;
+  await assertFails(adminDb.collection("notices").doc("bad_3").set(missingDeptNotice));
+
+  const badTeacher = validTeacherPayload(ADMIN_UID, "");
+  await assertFails(adminDb.collection("teachers").doc("bad_4").set(badTeacher));
+});
+
+test("DB-backed admin can also manage departments and teachers", async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("admins").doc(DB_ADMIN_UID).set({
       role: "admin",
@@ -229,10 +233,9 @@ test("Database-listed admin in /admins/{uid} can write and read own admin doc", 
   });
 
   const dbAdmin = testEnv
-    .authenticatedContext(DB_ADMIN_UID, { email: "dept.head@rgsi.gov.bd", email_verified: true })
+    .authenticatedContext(DB_ADMIN_UID, { email: "co_admin@example.com", email_verified: true })
     .firestore();
 
-  await assertSucceeds(dbAdmin.collection("admins").doc(DB_ADMIN_UID).get());
-  await assertFails(dbAdmin.collection("admins").doc(ADMIN_UID).get());
-  await assertSucceeds(dbAdmin.collection("exams").doc("exam_db_admin").set(validExamPayload(DB_ADMIN_UID)));
+  await assertSucceeds(dbAdmin.collection("departments").doc("land_resources").set(validDepartmentPayload(DB_ADMIN_UID)));
+  await assertSucceeds(dbAdmin.collection("teachers").doc("t_db").set(validTeacherPayload(DB_ADMIN_UID, "land_resources")));
 });

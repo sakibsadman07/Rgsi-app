@@ -80,6 +80,7 @@ import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
+import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.notifications.ReminderScheduleResult
 import com.example.ui.components.ClassCountdownPill
@@ -88,6 +89,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RgsiLogoBadge
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
@@ -114,7 +116,11 @@ fun HomeScreen(
     onOpenExams: () -> Unit,
     onOpenRoutine: () -> Unit,
     availableUpdate: AppUpdateInfo? = null,
-    onDismissUpdate: () -> Unit = {}
+    onDismissUpdate: () -> Unit = {},
+    departmentHasAnyRoutine: Boolean = true,
+    selectedTeacher: TeacherEntry? = null,
+    onClearTeacherView: () -> Unit = {},
+    selectedDepartmentName: String? = null
 ) {
     val accent = LocalAccentGradient.current
     val currentMinuteBucket = nowMillis / 60_000L
@@ -187,7 +193,11 @@ fun HomeScreen(
                             color = Color.White.copy(alpha = 0.2f)
                         ) {
                             Text(
-                                text = strings.semesterLabel,
+                                text = if (!selectedDepartmentName.isNullOrBlank()) {
+                                    "$selectedDepartmentName • ${strings.semesterLabel}"
+                                } else {
+                                    strings.semesterLabel
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -353,6 +363,17 @@ fun HomeScreen(
             }
         }
 
+        // Active Teacher View filter indicator
+        if (selectedTeacher != null) {
+            item(key = "teacher_view_banner") {
+                TeacherViewBanner(
+                    teacherLabel = selectedTeacher.displayLabel,
+                    strings = strings,
+                    onClearTeacherView = onClearTeacherView
+                )
+            }
+        }
+
         // Sync/offline indicator
         if (routineState is UiState.Success) {
             val snap = routineState.data
@@ -394,13 +415,33 @@ fun HomeScreen(
             is UiState.Success -> {
                 val resolution = scheduleResolution ?: LocaleUtils.resolveHomeSchedule(nowMillis, routineState.data.items)
 
-                if (resolution.targetDay == null || resolution.targetCal == null) {
-                    // Honest empty state when no scheduled routine exists on any day
-                    item(key = "no_routine_anywhere") {
+                if (!departmentHasAnyRoutine) {
+                    // Strict per-department empty state — NEVER fall back to another department's routine
+                    item(key = "dept_routine_empty") {
                         EmptyStateCard(
-                            title = if (todayDay.isWeekend) strings.weekendTitle else strings.noClassesLabel,
-                            subtitle = if (todayDay.isWeekend) strings.weekendDesc else strings.freePeriodDesc,
-                            icon = if (todayDay.isWeekend) Icons.Outlined.Weekend else Icons.Outlined.EventBusy,
+                            title = strings.deptRoutineEmptyTitle,
+                            subtitle = strings.deptRoutineEmptyDesc,
+                            icon = Icons.Outlined.EventBusy,
+                            modifier = Modifier.testTag("home_dept_empty_card")
+                        )
+                    }
+                } else if (resolution.targetDay == null || resolution.targetCal == null) {
+                    // Honest empty state when selected teacher or week has no scheduled classes
+                    item(key = "no_routine_anywhere") {
+                        val emptyTitle = when {
+                            selectedTeacher != null -> strings.teacherNoClassesTitle
+                            todayDay.isWeekend -> strings.weekendTitle
+                            else -> strings.noClassesLabel
+                        }
+                        val emptySubtitle = when {
+                            selectedTeacher != null -> strings.teacherNoClassesDesc
+                            todayDay.isWeekend -> strings.weekendDesc
+                            else -> strings.freePeriodDesc
+                        }
+                        EmptyStateCard(
+                            title = emptyTitle,
+                            subtitle = emptySubtitle,
+                            icon = if (todayDay.isWeekend && selectedTeacher == null) Icons.Outlined.Weekend else Icons.Outlined.EventBusy,
                             modifier = Modifier.testTag("home_weekend_card")
                         )
                     }

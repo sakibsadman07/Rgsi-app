@@ -81,8 +81,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.performSignOut
 import com.example.data.AppLanguage
 import com.example.data.AppTab
+import com.example.data.DefaultScheduleData
 import com.example.data.PreferencesRepository
 import com.example.data.RgsiRepository
+import com.example.data.SyncSnapshot
 import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.example.notifications.ReminderScheduleResult
@@ -99,6 +101,7 @@ import com.example.ui.screens.ExamsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NoticesScreen
 import com.example.ui.screens.RoutineScreen
+import com.example.ui.screens.SetupScreen
 import com.example.ui.theme.RgsiAppTheme
 import com.example.util.AppStrings
 import com.example.util.AppUpdateChecker
@@ -125,7 +128,8 @@ private fun AppRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefsRepo = remember(context) { PreferencesRepository(context.applicationContext) }
-    val preferences by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = UserPreferences())
+    val loadedPreferences by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val preferences = loadedPreferences ?: UserPreferences()
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
@@ -183,6 +187,16 @@ private fun AppRoot() {
     }
 
     RgsiAppTheme(preferences = preferences) {
+        if (loadedPreferences == null) {
+            // Brief blank themed surface while DataStore loads so SetupScreen never flickers on reopen
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            )
+            return@RgsiAppTheme
+        }
+
         val user = currentUser
         if (user == null) {
             GuestAppShell(
@@ -200,6 +214,7 @@ private fun AppRoot() {
                 AuthenticatedAppShell(
                     uid = uid,
                     userEmail = user.email,
+                    initialPreferences = preferences,
                     prefsRepo = prefsRepo,
                     availableUpdate = visibleBannerUpdate,
                     updateState = updateState,
@@ -291,6 +306,45 @@ private fun GuestAppShell(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
+
+    // First-time setup screen until the user selects a department (saved locally in DataStore)
+    if (preferences.selectedDepartmentId == null) {
+        SetupScreen(
+            departments = DefaultScheduleData.defaultDepartments,
+            teachers = DefaultScheduleData.defaultTeachers,
+            strings = strings,
+            onToggleLanguage = {
+                scope.launch {
+                    val next = if (preferences.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+                    prefsRepo.setLanguage(next)
+                }
+            },
+            onComplete = { deptId, teacherId ->
+                scope.launch { prefsRepo.completeSetup(deptId, teacherId) }
+            }
+        )
+        return
+    }
+
+    val selectedDeptId = preferences.selectedDepartmentId
+    val selectedDept = remember(selectedDeptId) {
+        DefaultScheduleData.defaultDepartments.firstOrNull { it.id == selectedDeptId }
+    }
+    val teachersInDept = remember(selectedDeptId) {
+        DefaultScheduleData.bundledTeachersForDepartment(selectedDeptId)
+    }
+    val selectedTeacher = remember(teachersInDept, preferences.selectedTeacherId) {
+        preferences.selectedTeacherId?.let { tid -> teachersInDept.firstOrNull { it.id == tid && it.active } }
+    }
+    val deptRoutineAll = remember(selectedDeptId) {
+        DefaultScheduleData.bundledRoutineForDepartment(selectedDeptId)
+    }
+    val departmentHasAnyRoutine = deptRoutineAll.isNotEmpty()
+    val filteredRoutine = remember(deptRoutineAll, selectedTeacher) {
+        if (selectedTeacher != null) deptRoutineAll.filter { it.matchesTeacher(selectedTeacher) }
+        else deptRoutineAll
+    }
+
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -324,11 +378,11 @@ private fun GuestAppShell(
         }
     }
 
-    LaunchedEffect(nowMinuteMillis / 60_000L, preferences.notificationsEnabled, preferences.language) {
-        if (preferences.notificationsEnabled) {
+    LaunchedEffect(nowMinuteMillis / 60_000L, preferences.notificationsEnabled, preferences.language, filteredRoutine) {
+        if (preferences.notificationsEnabled && filteredRoutine.isNotEmpty()) {
             com.example.notifications.ClassReminderScheduler.notifyIfClassJustEndedInForeground(
                 context = context.applicationContext,
-                routine = com.example.data.DefaultScheduleData.routineEntries,
+                routine = filteredRoutine,
                 language = preferences.language,
                 prefsRepo = prefsRepo,
                 nowMillis = nowMinuteMillis
@@ -336,11 +390,11 @@ private fun GuestAppShell(
         }
     }
 
-    LaunchedEffect(preferences.notificationsEnabled, preferences.language) {
+    LaunchedEffect(preferences.notificationsEnabled, preferences.language, filteredRoutine) {
         if (preferences.notificationsEnabled) {
             lastReminderResult = com.example.notifications.ClassReminderScheduler.scheduleTodayReminders(
                 context = context.applicationContext,
-                routine = com.example.data.DefaultScheduleData.routineEntries,
+                routine = filteredRoutine,
                 language = preferences.language,
                 prefsRepo = prefsRepo
             )
@@ -349,28 +403,28 @@ private fun GuestAppShell(
         }
     }
 
-    val routineState = remember {
+    val routineState = remember(filteredRoutine) {
         UiState.Success(
-            com.example.data.SyncSnapshot(
-                items = com.example.data.DefaultScheduleData.routineEntries,
+            SyncSnapshot(
+                items = filteredRoutine,
                 isFromCache = false,
                 isFromCloud = false
             )
         )
     }
-    val examsState = remember {
+    val examsState = remember(selectedDeptId) {
         UiState.Success(
-            com.example.data.SyncSnapshot(
-                items = com.example.data.DefaultScheduleData.examEntries,
+            SyncSnapshot(
+                items = DefaultScheduleData.bundledExamsForDepartment(selectedDeptId),
                 isFromCache = false,
                 isFromCloud = false
             )
         )
     }
-    val noticesState = remember {
+    val noticesState = remember(selectedDeptId) {
         UiState.Success(
-            com.example.data.SyncSnapshot(
-                items = com.example.data.DefaultScheduleData.initialNotices,
+            SyncSnapshot(
+                items = DefaultScheduleData.bundledNoticesForDepartment(selectedDeptId),
                 isFromCache = false,
                 isFromCloud = false
             )
@@ -397,7 +451,7 @@ private fun GuestAppShell(
                 topBar = {
                     FloatingGlassTopBar(
                         title = strings.appTitle,
-                        subtitle = strings.semesterLabel,
+                        subtitle = selectedDept?.nameEn?.let { "$it • ${strings.semesterLabel}" } ?: strings.semesterLabel,
                         logoContentDescription = strings.appTitle,
                         languageToggleLabel = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
                         settingsContentDescription = strings.settingsTitle,
@@ -463,18 +517,28 @@ private fun GuestAppShell(
                                 onOpenExams = { currentTab = AppTab.EXAMS },
                                 onOpenRoutine = { currentTab = AppTab.ROUTINE },
                                 availableUpdate = availableUpdate,
-                                onDismissUpdate = onDismissUpdate
+                                onDismissUpdate = onDismissUpdate,
+                                departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                selectedTeacher = selectedTeacher,
+                                onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
+                                selectedDepartmentName = selectedDept?.nameEn
                             )
                             AppTab.ROUTINE -> RoutineScreen(
                                 routineState = routineState,
                                 nowMillis = nowMinuteMillis,
-                                strings = strings
+                                strings = strings,
+                                departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                selectedTeacher = selectedTeacher,
+                                onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } }
                             )
                             AppTab.CALENDAR -> CalendarScreen(
                                 routineState = routineState,
                                 examsState = examsState,
                                 nowMillis = nowMinuteMillis,
-                                strings = strings
+                                strings = strings,
+                                departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                selectedTeacher = selectedTeacher,
+                                onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } }
                             )
                             AppTab.EXAMS -> ExamsScreen(
                                 examsState = examsState,
@@ -533,7 +597,18 @@ private fun GuestAppShell(
                 onAuthSuccess()
             },
             updateState = updateState,
-            onCheckForUpdate = onCheckForUpdate
+            onCheckForUpdate = onCheckForUpdate,
+            departments = DefaultScheduleData.defaultDepartments,
+            teachersInDepartment = teachersInDept,
+            onSelectDepartment = { newDeptId ->
+                scope.launch {
+                    val curTid = preferences.selectedTeacherId
+                    val exists = curTid != null && DefaultScheduleData.bundledTeachersForDepartment(newDeptId)
+                        .any { it.id == curTid && it.active }
+                    prefsRepo.setSelectedDepartment(newDeptId, clearTeacher = !exists)
+                }
+            },
+            onSelectTeacher = { tid -> scope.launch { prefsRepo.setSelectedTeacher(tid) } }
         )
     }
 }
@@ -550,6 +625,7 @@ private data class NavDestination(
 private fun AuthenticatedAppShell(
     uid: String,
     userEmail: String?,
+    initialPreferences: UserPreferences,
     prefsRepo: PreferencesRepository,
     availableUpdate: AppUpdateInfo?,
     updateState: UpdateCheckState,
@@ -574,18 +650,56 @@ private fun AuthenticatedAppShell(
         }
     )
 
-    val preferences by vm.preferences.collectAsStateWithLifecycle()
+    val preferences = initialPreferences
     val isAdmin by vm.isAdmin.collectAsStateWithLifecycle()
     val nowMillis by vm.nowMillis.collectAsStateWithLifecycle()
+    val departmentsState by vm.departmentsState.collectAsStateWithLifecycle()
+    val teachersState by vm.teachersState.collectAsStateWithLifecycle()
+    val rawRoutineState by vm.rawRoutineState.collectAsStateWithLifecycle()
+    val rawExamsState by vm.rawExamsState.collectAsStateWithLifecycle()
+    val rawNoticesState by vm.rawNoticesState.collectAsStateWithLifecycle()
     val routineState by vm.routineState.collectAsStateWithLifecycle()
+    val departmentHasAnyRoutine by vm.departmentHasAnyRoutine.collectAsStateWithLifecycle()
     val examsState by vm.examsState.collectAsStateWithLifecycle()
     val noticesState by vm.noticesState.collectAsStateWithLifecycle()
     val isMutating by vm.isMutating.collectAsStateWithLifecycle()
     val feedback by vm.feedback.collectAsStateWithLifecycle()
     val lastReminderResult by vm.lastReminderResult.collectAsStateWithLifecycle()
 
+    val allDepartments = remember(departmentsState) {
+        (departmentsState as? UiState.Success)?.data?.items?.takeIf { it.isNotEmpty() }
+            ?: DefaultScheduleData.defaultDepartments
+    }
+    val allTeachers = remember(teachersState) {
+        (teachersState as? UiState.Success)?.data?.items.orEmpty()
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     val strings = remember(preferences.language) { AppStrings(preferences.language) }
+
+    // First-time setup screen backed by live cloud departments (shows newly added admin departments!)
+    if (preferences.selectedDepartmentId == null) {
+        SetupScreen(
+            departments = allDepartments,
+            teachers = allTeachers,
+            strings = strings,
+            onToggleLanguage = { vm.toggleLanguage() },
+            onComplete = { deptId, teacherId -> vm.completeSetup(deptId, teacherId) }
+        )
+        return
+    }
+
+    val selectedDeptId = preferences.selectedDepartmentId
+    val selectedDept = remember(allDepartments, selectedDeptId) {
+        allDepartments.firstOrNull { it.id == selectedDeptId }
+    }
+    val teachersInDept = remember(allTeachers, selectedDeptId) {
+        allTeachers.filter { it.departmentId == selectedDeptId }
+    }
+    val selectedTeacher = remember(teachersInDept, preferences.selectedTeacherId) {
+        preferences.selectedTeacherId?.let { tid -> teachersInDept.firstOrNull { it.id == tid && it.active } }
+    }
+
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
     var examTickMillis by remember { mutableStateOf(nowMillis) }
@@ -658,7 +772,11 @@ private fun AuthenticatedAppShell(
                 topBar = {
                     FloatingGlassTopBar(
                         title = if (currentTab == AppTab.ADMIN) strings.adminTitle else strings.appTitle,
-                        subtitle = strings.semesterLabel,
+                        subtitle = if (currentTab == AppTab.ADMIN) {
+                            strings.semesterLabel
+                        } else {
+                            selectedDept?.nameEn?.let { "$it • ${strings.semesterLabel}" } ?: strings.semesterLabel
+                        },
                         logoContentDescription = strings.appTitle,
                         languageToggleLabel = if (preferences.language == AppLanguage.EN) "বাং" else "EN",
                         settingsContentDescription = strings.settingsTitle,
@@ -720,20 +838,30 @@ private fun AuthenticatedAppShell(
                                 onOpenExams = { currentTab = AppTab.EXAMS },
                                 onOpenRoutine = { currentTab = AppTab.ROUTINE },
                                 availableUpdate = availableUpdate,
-                                onDismissUpdate = onDismissUpdate
+                                onDismissUpdate = onDismissUpdate,
+                                departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                selectedTeacher = selectedTeacher,
+                                onClearTeacherView = { vm.selectTeacher(null) },
+                                selectedDepartmentName = selectedDept?.nameEn
                             )
 
                             AppTab.ROUTINE -> RoutineScreen(
                                 routineState = routineState,
                                 nowMillis = nowMillis,
-                                strings = strings
+                                strings = strings,
+                                departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                selectedTeacher = selectedTeacher,
+                                onClearTeacherView = { vm.selectTeacher(null) }
                             )
 
                             AppTab.CALENDAR -> CalendarScreen(
                                 routineState = routineState,
                                 examsState = examsState,
                                 nowMillis = nowMillis,
-                                strings = strings
+                                strings = strings,
+                                departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                selectedTeacher = selectedTeacher,
+                                onClearTeacherView = { vm.selectTeacher(null) }
                             )
 
                             AppTab.EXAMS -> ExamsScreen(
@@ -750,13 +878,22 @@ private fun AuthenticatedAppShell(
 
                             AppTab.ADMIN -> if (isAdmin) {
                                 AdminScreen(
-                                    routineState = routineState,
-                                    examsState = examsState,
-                                    noticesState = noticesState,
+                                    departmentsState = departmentsState,
+                                    teachersState = teachersState,
+                                    routineState = rawRoutineState,
+                                    examsState = rawExamsState,
+                                    noticesState = rawNoticesState,
+                                    initialDepartmentId = selectedDeptId,
                                     isMutating = isMutating,
                                     strings = strings,
                                     onBack = { currentTab = AppTab.HOME },
                                     onSeedDefaults = { vm.seedDefault2026Data() },
+                                    onSaveDepartment = { d, isCloud, done -> vm.saveDepartment(d, isCloud, done) },
+                                    onToggleDepartmentActive = { id, active -> vm.toggleDepartmentActive(id, active) },
+                                    onUpdateDepartmentOrder = { id, order -> vm.updateDepartmentOrder(id, order) },
+                                    onDeleteDepartment = { id -> vm.deleteDepartment(id) },
+                                    onSaveTeacher = { t, isCloud, done -> vm.saveTeacher(t, isCloud, done) },
+                                    onDeleteTeacher = { id -> vm.deleteTeacher(id) },
                                     onSaveRoutine = { e, isCloud, done -> vm.saveRoutine(e, isCloud, done) },
                                     onDeleteRoutine = { id -> vm.deleteRoutine(id) },
                                     onSaveExam = { e, isCloud, done -> vm.saveExam(e, isCloud, done) },
@@ -775,7 +912,11 @@ private fun AuthenticatedAppShell(
                                     reminderResult = lastReminderResult,
                                     onSetNotifications = { vm.setNotificationsEnabled(it) },
                                     onOpenExams = { currentTab = AppTab.EXAMS },
-                                    onOpenRoutine = { currentTab = AppTab.ROUTINE }
+                                    onOpenRoutine = { currentTab = AppTab.ROUTINE },
+                                    departmentHasAnyRoutine = departmentHasAnyRoutine,
+                                    selectedTeacher = selectedTeacher,
+                                    onClearTeacherView = { vm.selectTeacher(null) },
+                                    selectedDepartmentName = selectedDept?.nameEn
                                 )
                             }
                         }
@@ -825,7 +966,11 @@ private fun AuthenticatedAppShell(
                 )
             },
             updateState = updateState,
-            onCheckForUpdate = onCheckForUpdate
+            onCheckForUpdate = onCheckForUpdate,
+            departments = allDepartments,
+            teachersInDepartment = teachersInDept,
+            onSelectDepartment = { vm.selectDepartment(it) },
+            onSelectTeacher = { vm.selectTeacher(it) }
         )
     }
 }
