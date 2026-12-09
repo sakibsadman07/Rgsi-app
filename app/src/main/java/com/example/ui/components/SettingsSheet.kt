@@ -210,7 +210,7 @@ fun SettingsSheet(
                             maxLines = 1
                         )
                     }
-                    if (currentTeacher != null) {
+                    if (currentTeacher != null && !preferences.selectedDepartmentId.isNullOrBlank()) {
                         TextButton(
                             onClick = { onSelectTeacher(null) },
                             modifier = Modifier.testTag("settings_teacher_none")
@@ -232,7 +232,9 @@ fun SettingsSheet(
                         onSelectTeacher(picked)
                         onDismiss()
                     },
-                    onClear = { onSelectTeacher(null) },
+                    onClear = if (!preferences.selectedDepartmentId.isNullOrBlank()) {
+                        { onSelectTeacher(null) }
+                    } else null,
                     onDismiss = { showTeacherPicker = false }
                 )
             }

@@ -316,6 +316,7 @@ private fun GuestAppShell(
     val storageError by prefsRepo.storageError.collectAsStateWithLifecycle()
     val allTeachers = DefaultScheduleData.defaultTeachers
     val selectedTeacher = remember(
+        preferences.setupCompleted,
         preferences.selectedTeacherId,
         preferences.selectedTeacherName,
         preferences.selectedTeacherAbbr
@@ -325,11 +326,21 @@ private fun GuestAppShell(
             savedId = preferences.selectedTeacherId,
             savedName = preferences.selectedTeacherName,
             savedAbbr = preferences.selectedTeacherAbbr
-        )
+        ) ?: if (
+            preferences.setupCompleted &&
+            (!preferences.selectedTeacherId.isNullOrBlank() || !preferences.selectedTeacherName.isNullOrBlank())
+        ) {
+            TeacherEntry(
+                id = preferences.selectedTeacherId.orEmpty(),
+                name = preferences.selectedTeacherName.orEmpty(),
+                abbreviation = preferences.selectedTeacherAbbr.orEmpty(),
+                active = true
+            )
+        } else null
     }
 
-    // First-time setup screen until the user taps Continue with a Teacher OR a Department (saved locally in DataStore)
-    if (!preferences.setupCompleted || (preferences.selectedDepartmentId == null && selectedTeacher == null)) {
+    // First-time setup screen until the user completes setup with EITHER a Teacher OR a Department
+    if (!preferences.setupCompleted || (selectedTeacher == null && preferences.selectedDepartmentId.isNullOrBlank())) {
         SetupScreen(
             departments = DefaultScheduleData.defaultDepartments,
             teachers = allTeachers,
@@ -778,6 +789,7 @@ private fun AuthenticatedAppShell(
     val storageError by vm.storageError.collectAsStateWithLifecycle()
     val selectedTeacher = remember(
         allTeachers,
+        preferences.setupCompleted,
         preferences.selectedTeacherId,
         preferences.selectedTeacherName,
         preferences.selectedTeacherAbbr
@@ -787,11 +799,21 @@ private fun AuthenticatedAppShell(
             savedId = preferences.selectedTeacherId,
             savedName = preferences.selectedTeacherName,
             savedAbbr = preferences.selectedTeacherAbbr
-        )
+        ) ?: if (
+            preferences.setupCompleted &&
+            (!preferences.selectedTeacherId.isNullOrBlank() || !preferences.selectedTeacherName.isNullOrBlank())
+        ) {
+            TeacherEntry(
+                id = preferences.selectedTeacherId.orEmpty(),
+                name = preferences.selectedTeacherName.orEmpty(),
+                abbreviation = preferences.selectedTeacherAbbr.orEmpty(),
+                active = true
+            )
+        } else null
     }
 
     // First-time setup screen backed by live cloud departments & teachers (shows newly added admin entries!)
-    if (!preferences.setupCompleted || (preferences.selectedDepartmentId == null && selectedTeacher == null)) {
+    if (!preferences.setupCompleted || (selectedTeacher == null && preferences.selectedDepartmentId.isNullOrBlank())) {
         SetupScreen(
             departments = allDepartments,
             teachers = allTeachers,

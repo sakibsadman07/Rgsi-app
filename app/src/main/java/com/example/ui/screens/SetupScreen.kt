@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,7 +61,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -145,6 +150,16 @@ fun SetupScreen(
         )
     }
 
+    LaunchedEffect(selectedTeacher) {
+        if (selectedTeacher != null) {
+            validationError = null
+        }
+    }
+
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var deptSectionOffsetY by remember { mutableStateOf(0) }
+
     val pillFill = when {
         accent.isLiteMode -> MaterialTheme.colorScheme.surfaceVariant
         accent.isDark -> Color.White.copy(alpha = 0.14f)
@@ -168,7 +183,7 @@ fun SetupScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .widthIn(max = 560.dp)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -444,6 +459,9 @@ fun SetupScreen(
                             continueWithoutTeacherMode = true
                             validationError = null
                             onTeacherDraftChanged(null)
+                            if (deptSectionOffsetY > 0) {
+                                scope.launch { scrollState.animateScrollTo(deptSectionOffsetY) }
+                            }
                         },
                         modifier = Modifier
                             .align(Alignment.End)
@@ -462,31 +480,35 @@ fun SetupScreen(
                 }
             }
 
-            // Divider between Teacher View & Student Department selection
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HorizontalDivider(modifier = Modifier.weight(1f))
-                Text(
-                    text = strings.orDividerLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                HorizontalDivider(modifier = Modifier.weight(1f))
-            }
+            // Show department selection ONLY when no teacher is selected (Teacher View needs no department)
+            if (selectedTeacher == null) {
+                // Divider between Teacher View & Student Department selection
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                    Text(
+                        text = strings.orDividerLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                }
 
-            // 2. DEPARTMENT SELECTION (below Teacher View; optional if Teacher is chosen!)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+                // 2. DEPARTMENT SELECTION (Student flow when no teacher is chosen)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { deptSectionOffsetY = it.positionInParent().y.roundToInt() }
+                        .selectableGroup()
+                        .testTag("setup_department_section"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -511,24 +533,13 @@ fun SetupScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    if (selectedTeacher != null) {
-                        Text(
-                            text = strings.deptOptionalWhenTeacher,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
 
                 activeDepartments.forEach { dept ->
                     val isSelected = selectedDeptId == dept.id
                     val interactionSource = remember(dept.id) { MutableInteractionSource() }
                     val onSelectDept: () -> Unit = {
-                        val next = if (selectedDeptId == dept.id && selectedTeacher != null) {
-                            null
-                        } else {
-                            dept.id
-                        }
+                        val next = dept.id
                         selectedDeptId = next
                         validationError = null
                         onDepartmentDraftChanged(next)
@@ -626,9 +637,10 @@ fun SetupScreen(
                     }
                 }
             }
+            }
 
-            // Explicit validation banner when Continue is tapped without a valid selection
-            if (validationError != null) {
+            // Explicit validation banner (only needed in student flow when no department is chosen)
+            if (selectedTeacher == null && validationError != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -662,24 +674,19 @@ fun SetupScreen(
 
             Spacer(Modifier.height(2.dp))
 
-            // Primary Continue button — always clickable so tapping validates & shows clear feedback
+            // Primary action button:
+            // - Teacher selected -> "View Teacher Schedule →" (opens teacher schedule directly, no dept required)
+            // - Student flow -> "Continue →" (validates department selection)
             Button(
                 onClick = {
-                    when {
-                        selectedTeacher != null -> {
-                            validationError = null
-                            onComplete(selectedDeptId, selectedTeacher)
-                        }
-                        selectedDeptId != null -> {
-                            validationError = null
-                            onComplete(selectedDeptId, null)
-                        }
-                        continueWithoutTeacherMode -> {
-                            validationError = strings.selectDepartmentError
-                        }
-                        else -> {
-                            validationError = strings.selectTeacherErrorDetail
-                        }
+                    if (selectedTeacher != null) {
+                        validationError = null
+                        onComplete(null, selectedTeacher)
+                    } else if (selectedDeptId != null) {
+                        validationError = null
+                        onComplete(selectedDeptId, null)
+                    } else {
+                        validationError = strings.selectDepartmentError
                     }
                 },
                 shape = RoundedCornerShape(18.dp),
@@ -728,6 +735,7 @@ fun SetupScreen(
                 selectedTeacherId = null
                 selectedTeacherName = null
                 selectedTeacherAbbr = null
+                continueWithoutTeacherMode = true
                 validationError = null
                 onTeacherDraftChanged(null)
             },

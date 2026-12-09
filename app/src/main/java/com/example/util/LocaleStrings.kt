@@ -676,7 +676,7 @@ class AppStrings(val lang: AppLanguage) {
     val chooseTeacherBtn = if (bn) "Choose a teacher" else "Choose a teacher"
     val changeTeacherBtn = if (bn) "Change teacher" else "Change teacher"
     val continueWithoutTeacher = if (bn) "Continue without teacher" else "Continue without teacher"
-    val continueAsTeacherBtn = if (bn) "Teacher Schedule দেখুন" else "View Teacher Schedule"
+    val continueAsTeacherBtn = "View Teacher Schedule"
     val searchTeacherPlaceholder = if (bn) "শিক্ষকের নাম বা কোড লিখুন (যেমন: ANA)" else "Search teacher name or code (e.g. ANA)"
     val noMatchingTeacher = if (bn) "কোনো teacher পাওয়া যায়নি।" else "No matching teacher found."
     val teacherScheduleTitle = if (bn) "Teacher Schedule" else "Teacher Schedule"
