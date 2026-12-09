@@ -89,6 +89,7 @@ import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.data.UserPreferences
+import com.example.notifications.ClassReminderScheduler
 import com.example.notifications.ReminderScheduleResult
 import com.example.ui.components.FloatingGlassBottomBar
 import com.example.ui.components.FloatingGlassNavItem
@@ -390,6 +391,8 @@ private fun GuestAppShell(
     var showSettings by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var nowMinuteMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var isForeground by remember { mutableStateOf(true) }
+    var resumeVersion by remember { mutableStateOf(0) }
     var lastReminderResult by remember { mutableStateOf<ReminderScheduleResult?>(null) }
     val guestSnackbarHostState = remember { SnackbarHostState() }
     val reduceMotion = LocalAccentGradient.current.reduceMotion
@@ -400,7 +403,27 @@ private fun GuestAppShell(
         prefsRepo.clearStorageError()
     }
 
-    // Single shared lifecycle-aware minute clock (automatically pauses when app is backgrounded)
+    // Recalculate timers from current local device time on resume; pause foreground timer on stop
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    isForeground = true
+                    nowMinuteMillis = System.currentTimeMillis()
+                    resumeVersion++
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    isForeground = false
+                    ClassReminderScheduler.pauseForegroundTimer()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Single shared lifecycle-aware minute clock for live UI countdowns (automatically pauses when backgrounded)
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -412,27 +435,35 @@ private fun GuestAppShell(
         }
     }
 
-    LaunchedEffect(nowMinuteMillis / 60_000L, preferences.notificationsEnabled, preferences.language, filteredRoutine) {
-        if (preferences.notificationsEnabled && filteredRoutine.isNotEmpty()) {
-            com.example.notifications.ClassReminderScheduler.notifyIfClassJustEndedInForeground(
+    val currentDateIso = remember(nowMinuteMillis / 60_000L) {
+        ClassReminderScheduler.currentLocalDateIso(nowMinuteMillis)
+    }
+    val deptNameById = remember {
+        DefaultScheduleData.defaultDepartments.associate { it.id to it.nameEn.trim() }
+    }
+
+    LaunchedEffect(
+        preferences.notificationsEnabled,
+        preferences.language,
+        filteredRoutine,
+        isTeacherMode,
+        currentDateIso,
+        resumeVersion,
+        isForeground
+    ) {
+        if (preferences.notificationsEnabled) {
+            lastReminderResult = ClassReminderScheduler.syncSchedule(
                 context = context.applicationContext,
                 routine = filteredRoutine,
                 language = preferences.language,
                 prefsRepo = prefsRepo,
-                nowMillis = nowMinuteMillis
-            )
-        }
-    }
-
-    LaunchedEffect(preferences.notificationsEnabled, preferences.language, filteredRoutine) {
-        if (preferences.notificationsEnabled) {
-            lastReminderResult = com.example.notifications.ClassReminderScheduler.scheduleTodayReminders(
-                context = context.applicationContext,
-                routine = filteredRoutine,
-                language = preferences.language,
-                prefsRepo = prefsRepo
+                enabled = true,
+                isForeground = isForeground,
+                isTeacherMode = isTeacherMode,
+                departmentNameById = deptNameById
             )
         } else {
+            ClassReminderScheduler.cancelAll(context.applicationContext, prefsRepo)
             lastReminderResult = null
         }
     }
@@ -659,6 +690,7 @@ private fun GuestAppShell(
             onSelectSwatch = { idx -> scope.launch { prefsRepo.setSwatchIndex(idx) } },
             onApplyCustomColor = { hex -> scope.launch { prefsRepo.setCustomColorHex(hex) } },
             onSetNotifications = { enabled -> scope.launch { prefsRepo.setNotificationsEnabled(enabled) } },
+            reminderResult = lastReminderResult,
             onOpenAdmin = {},
             onSignOut = {},
             onSignInSuccess = {
@@ -809,10 +841,14 @@ private fun AuthenticatedAppShell(
         }
     }
 
-    // Schedule today's one-shot class-end notifications when enabled & routine loads
-    LaunchedEffect(preferences.notificationsEnabled, routineState) {
+    // Schedule today's one-shot class-end notifications when enabled, language, or routine changes
+    LaunchedEffect(preferences.notificationsEnabled, preferences.language, routineState, allDepartments) {
         val loaded = (routineState as? UiState.Success)?.data?.items ?: return@LaunchedEffect
-        vm.syncRemindersIfEnabled(loaded)
+        vm.syncRemindersIfEnabled(
+            routine = loaded,
+            enabled = preferences.notificationsEnabled,
+            language = preferences.language
+        )
     }
 
     LaunchedEffect(feedback) {
@@ -1075,6 +1111,7 @@ private fun AuthenticatedAppShell(
             onSelectSwatch = { vm.setSwatchIndex(it) },
             onApplyCustomColor = { vm.setCustomColorHex(it) },
             onSetNotifications = { vm.setNotificationsEnabled(it) },
+            reminderResult = lastReminderResult,
             onOpenAdmin = { if (isAdmin) currentTab = AppTab.ADMIN },
             onSignOut = {
                 performSignOut(

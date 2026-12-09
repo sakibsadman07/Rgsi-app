@@ -411,25 +411,52 @@ class AppStrings(val lang: AppLanguage) {
     val notifDisableBtn = if (bn) "বন্ধ করুন" else "Disable"
     val notifEnabledStatus = if (bn) "চালু আছে" else "Enabled"
     val notifOffDesc = if (bn)
-        "প্রতিটি ক্লাসের শেষ সময়ে একবার নোটিফিকেশন পেতে চালু করুন।"
+        "প্রতিটি ক্লাসের নির্ধারিত শেষ সময়ে একবার নোটিফিকেশন পেতে চালু করুন।"
     else
         "Tap to receive a single alert when each scheduled class ends."
     val notifDeniedMsg = if (bn)
-        "নোটিফিকেশন অনুমতি দেওয়া হয়নি। চালু করতে ফোনের App Settings → Notifications থেকে অনুমতি দিন।"
+        "নোটিফিকেশন অনুমতি দেওয়া হয়নি। চালু করতে App Settings → Notifications থেকে অনুমতি দিন।"
     else
         "Notification permission was denied. Enable it in Android App Settings → Notifications."
+    val notifSystemBlockedMsg = if (bn)
+        "ডিভাইসের App Settings থেকে এই অ্যাপের নোটিফিকেশন বন্ধ করা আছে।"
+    else
+        "Notifications are blocked in Android App Settings for this app."
+    val notifAlarmUnsupportedMsg = if (bn)
+        "এই ডিভাইসে background alarm সমর্থিত নয়; অ্যাপ খোলা থাকলে in-app timer কাজ করবে।"
+    else
+        "Background alarm scheduling is unsupported on this device; alerts work while the app is open."
+    val notifScheduleFailedMsg = if (bn)
+        "সিস্টেম রিমাইন্ডার সেট করা যায়নি। অ্যাপ খোলা থাকলে timer-এ অ্যালার্ট পাবেন।"
+    else
+        "Could not schedule system background alarms. In-app alerts will still fire while open."
+    val notifOpenSettingsBtn = if (bn) "App Settings খুলুন" else "Open App Settings"
+    val notifWeekendNoClassesMsg = if (bn)
+        "আজ কোনো নির্ধারিত ক্লাস নেই (সাপ্তাহিক ছুটি বা ক্লাস নেই) — তাই আজ কোনো নোটিফিকেশন সেট করা হয়নি।"
+    else
+        "No scheduled classes today (weekend or no classes) — no alerts scheduled."
     val notifNoRemainingToday = if (bn)
         "আজ আর কোনো বাকি ক্লাস নেই। পরবর্তী ক্লাসের দিনে রিমাইন্ডার সেট হবে।"
     else
         "No remaining classes left today. Alerts will schedule on the next class day."
     val notifLimitationNote = if (bn)
-        "অ্যাপ খোলা থাকলে timer প্রতিটি ক্লাস শেষে একবার অ্যালার্ট দেয়। অ্যাপ বন্ধ বা force-stop থাকলে নির্ভরযোগ্য background notification-এর জন্য server push (FCM) ও OS অনুমতি প্রয়োজন।"
+        "অ্যাপ খোলা থাকলে নির্ধারিত শেষ সময়ে ঠিক একবার অ্যালার্ট যাবে। অ্যাপ সম্পূর্ণ বন্ধ বা force-stop থাকলে নির্দিষ্ট সময়ে নির্ভরযোগ্য নোটিফিকেশন পেতে server push (FCM) ও OS background অনুমতি প্রয়োজন।"
     else
-        "While open, an in-app timer alerts once per class end. Reliable delivery when the app is closed depends on OS battery policies or server push (FCM)."
-    fun notifScheduledSummary(count: Int): String = if (bn) {
-        "আজকের বাকি ${LocaleUtils.num(count, lang)}টি ক্লাসের শেষের জন্য রিমাইন্ডার সেট হয়েছে (প্রতি ক্লাসে সর্বোচ্চ ১ বার)।"
+        "Alerts fire once at class end while open. Reliable delivery when the app is completely closed requires server push (FCM) and OS background permission."
+    val notifBgInexactHint = if (bn)
+        "নোট: এই ডিভাইসে background-এ exact alarm সীমিত; অ্যাপ খোলা থাকলে ঠিক সময়ে, আর বন্ধ থাকলে server push (FCM) ছাড়া সঠিক সময়ে ডেলিভারি নিশ্চিত নয়।"
+    else
+        "Note: Exact OS background alarms are restricted here; delivery when closed cannot be guaranteed without server push (FCM)."
+    fun notifScheduledSummary(count: Int, nextSubject: String? = null, nextTime: String? = null): String = if (bn) {
+        val base = "আজকের বাকি ${LocaleUtils.num(count, lang)}টি ক্লাসের শেষের জন্য রিমাইন্ডার সেট হয়েছে (প্রতি ক্লাসে সর্বোচ্চ ১ বার)।"
+        if (!nextSubject.isNullOrBlank() && !nextTime.isNullOrBlank()) {
+            "$base পরবর্তী: $nextSubject ($nextTime)"
+        } else base
     } else {
-        "Scheduled once each for $count remaining class(es) today."
+        val base = "Scheduled once each for $count remaining class(es) today."
+        if (!nextSubject.isNullOrBlank() && !nextTime.isNullOrBlank()) {
+            "$base Next: $nextSubject at $nextTime"
+        } else base
     }
 
     // Tabs

@@ -69,6 +69,10 @@ import com.example.data.PerformanceMode
 import com.example.data.TeacherEntry
 import com.example.data.ThemeMode
 import com.example.data.UserPreferences
+import com.example.notifications.ClassReminderReceiver
+import com.example.notifications.ReminderScheduleResult
+import com.example.notifications.ReminderStatus
+import com.example.ui.screens.openAppNotificationSettings
 import com.example.util.AppStrings
 import com.example.util.AppUpdateChecker
 import com.example.util.LocaleUtils
@@ -89,6 +93,7 @@ fun SettingsSheet(
     onSelectSwatch: (Int) -> Unit,
     onApplyCustomColor: (String?) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
+    reminderResult: ReminderScheduleResult? = null,
     onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
     onSignInSuccess: (() -> Unit)? = null,
@@ -100,6 +105,7 @@ fun SettingsSheet(
     onSelectTeacher: (TeacherEntry?) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var hexInput by remember(preferences.customColorHex) {
         mutableStateOf(preferences.customColorHex ?: "#0F766E")
@@ -107,12 +113,36 @@ fun SettingsSheet(
     var hexError by remember { mutableStateOf(false) }
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var notifPermissionDenied by remember { mutableStateOf(false) }
+    var notifPermissionGranted by remember {
+        mutableStateOf(ClassReminderReceiver.hasNotificationPermission(context))
+    }
+    var systemNotifsEnabled by remember {
+        mutableStateOf(ClassReminderReceiver.areSystemNotificationsEnabled(context))
+    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val credentialManager = remember(context) { androidx.credentials.CredentialManager.create(context) }
+
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                notifPermissionGranted = ClassReminderReceiver.hasNotificationPermission(context)
+                systemNotifsEnabled = ClassReminderReceiver.areSystemNotificationsEnabled(context)
+                if (notifPermissionGranted && systemNotifsEnabled) {
+                    notifPermissionDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        notifPermissionGranted = granted
+        systemNotifsEnabled = ClassReminderReceiver.areSystemNotificationsEnabled(context)
+        notifPermissionDenied = !granted
         onSetNotifications(granted)
     }
 
@@ -503,38 +533,112 @@ fun SettingsSheet(
 
             HorizontalDivider()
 
-            // Notifications Toggle
-            Row(
+            // Notifications Toggle + Status
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(strings.remindersLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = strings.remindersDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.remindersLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = strings.remindersDesc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.notificationsEnabled,
+                        onCheckedChange = { wantEnable ->
+                            if (!wantEnable) {
+                                notifPermissionDenied = false
+                                onSetNotifications(false)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ClassReminderReceiver.hasNotificationPermission(context)
+                                notifPermissionGranted = granted
+                                if (granted) {
+                                    notifPermissionDenied = false
+                                    onSetNotifications(true)
+                                } else {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            } else {
+                                notifPermissionDenied = false
+                                onSetNotifications(true)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_notifications_switch")
                     )
                 }
-                Switch(
-                    checked = preferences.notificationsEnabled,
-                    onCheckedChange = { wantEnable ->
-                        if (!wantEnable) {
-                            onSetNotifications(false)
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val granted = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (granted) onSetNotifications(true)
-                            else notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            onSetNotifications(true)
+
+                val showDenied = notifPermissionDenied ||
+                    (preferences.notificationsEnabled && (!notifPermissionGranted || reminderResult?.status == ReminderStatus.PERMISSION_DENIED))
+                val showBlocked = !showDenied &&
+                    preferences.notificationsEnabled &&
+                    (!systemNotifsEnabled || reminderResult?.status == ReminderStatus.SYSTEM_BLOCKED)
+
+                if (showDenied || showBlocked) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (showDenied) strings.notifDeniedMsg else strings.notifSystemBlockedMsg,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            TextButton(
+                                onClick = { openAppNotificationSettings(context) },
+                                modifier = Modifier.testTag("settings_open_notif_settings_button")
+                            ) {
+                                Text(
+                                    text = strings.notifOpenSettingsBtn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
-                    },
-                    modifier = Modifier.testTag("settings_notifications_switch")
-                )
+                    }
+                } else if (preferences.notificationsEnabled && reminderResult != null) {
+                    val statusText = when (reminderResult.status) {
+                        ReminderStatus.WEEKEND_OR_NO_CLASSES -> strings.notifWeekendNoClassesMsg
+                        ReminderStatus.NO_REMAINING_TODAY -> strings.notifNoRemainingToday
+                        ReminderStatus.ALARM_UNSUPPORTED -> strings.notifAlarmUnsupportedMsg
+                        ReminderStatus.SCHEDULE_FAILED -> strings.notifScheduleFailedMsg
+                        ReminderStatus.ACTIVE -> strings.notifScheduledSummary(
+                            count = reminderResult.scheduledCount,
+                            nextSubject = reminderResult.nextSubject,
+                            nextTime = reminderResult.nextTriggerTimeLabel
+                        )
+                        ReminderStatus.PERMISSION_DENIED -> strings.notifDeniedMsg
+                        ReminderStatus.SYSTEM_BLOCKED -> strings.notifSystemBlockedMsg
+                        ReminderStatus.DISABLED -> strings.notifOffDesc
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
             }
 
             HorizontalDivider()

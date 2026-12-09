@@ -26,7 +26,7 @@ private val Context.rgsiPrefsDataStore: DataStore<Preferences> by preferencesDat
     name = "rgsi_user_preferences"
 )
 
-class PreferencesRepository(private val context: Context) {
+class PreferencesRepository(private val context: Context) : com.example.notifications.ReminderPersistence {
 
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
@@ -36,6 +36,7 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_COLOR_HEX = stringPreferencesKey("custom_color_hex")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val NOTIFIED_CLASS_KEYS = stringSetPreferencesKey("notified_class_keys")
+        val SCHEDULED_ALARM_SPECS = stringSetPreferencesKey("scheduled_alarm_specs")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val UI_SCALE = floatPreferencesKey("ui_scale")
         val SELECTED_DEPARTMENT_ID = stringPreferencesKey("selected_department_id")
@@ -117,28 +118,74 @@ class PreferencesRepository(private val context: Context) {
         safeEdit("setNotificationsEnabled") { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
     }
 
-    suspend fun hasNotified(key: String): Boolean {
+    override suspend fun isNotificationsEnabled(): Boolean {
         return try {
-            val current = context.rgsiPrefsDataStore.data.first()[Keys.NOTIFIED_CLASS_KEYS] ?: emptySet()
-            key in current
+            context.rgsiPrefsDataStore.data.first()[Keys.NOTIFICATIONS_ENABLED] ?: false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to read notified class keys", e)
+            Log.e(TAG, "Failed to read notifications_enabled flag", e)
             false
         }
     }
 
-    suspend fun markNotified(key: String) {
+    override suspend fun getNotifiedClassKeys(): Set<String> {
+        return try {
+            context.rgsiPrefsDataStore.data.first()[Keys.NOTIFIED_CLASS_KEYS] ?: emptySet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read notified class keys", e)
+            emptySet()
+        }
+    }
+
+    override suspend fun hasNotified(key: String): Boolean {
+        return key in getNotifiedClassKeys()
+    }
+
+    /**
+     * Records a delivered class notification ID and deterministically keeps recent dates
+     * (today and up to the last 7 ISO dates) so today's sent IDs are never evicted mid-day.
+     */
+    override suspend fun markNotified(key: String, activeDateIso: String?) {
         safeEdit("markNotified") { prefs ->
             val current = (prefs[Keys.NOTIFIED_CLASS_KEYS] ?: emptySet()).toMutableSet()
-            if (current.size > 60) {
-                val trimmed = current.toList().takeLast(30).toMutableSet()
-                trimmed.add(key)
-                prefs[Keys.NOTIFIED_CLASS_KEYS] = trimmed
+            current.add(key)
+            val pruned = if (activeDateIso != null) {
+                current.filterTo(LinkedHashSet()) { entryKey ->
+                    val datePrefix = entryKey.substringBefore('|', "")
+                    // Keep exact active date, any newer date, or up to 80 most-recent ISO keys
+                    datePrefix == activeDateIso || datePrefix > activeDateIso
+                }.also { kept ->
+                    if (kept.size < current.size && kept.size < 40) {
+                        current.sortedDescending().take(40).forEach { kept.add(it) }
+                    }
+                }
             } else {
-                current.add(key)
-                prefs[Keys.NOTIFIED_CLASS_KEYS] = current
+                current.sortedDescending().take(80).toCollection(LinkedHashSet())
+            }
+            prefs[Keys.NOTIFIED_CLASS_KEYS] = pruned
+        }
+    }
+
+    override suspend fun getScheduledAlarmSpecs(): Set<String> {
+        return try {
+            context.rgsiPrefsDataStore.data.first()[Keys.SCHEDULED_ALARM_SPECS] ?: emptySet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read scheduled alarm specs", e)
+            emptySet()
+        }
+    }
+
+    override suspend fun saveScheduledAlarmSpecs(specs: Set<String>) {
+        safeEdit("saveScheduledAlarmSpecs") { prefs ->
+            if (specs.isEmpty()) {
+                prefs.remove(Keys.SCHEDULED_ALARM_SPECS)
+            } else {
+                prefs[Keys.SCHEDULED_ALARM_SPECS] = specs
             }
         }
     }

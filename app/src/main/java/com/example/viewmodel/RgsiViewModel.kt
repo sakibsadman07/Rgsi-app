@@ -70,7 +70,7 @@ class RgsiViewModel(
     private val _lastReminderResult = MutableStateFlow<ReminderScheduleResult?>(null)
     val lastReminderResult: StateFlow<ReminderScheduleResult?> = _lastReminderResult.asStateFlow()
 
-    private var lastCheckedMinute: Long = -1L
+    private var lastCheckedDateIso: String = ClassReminderScheduler.currentLocalDateIso()
 
     val departmentsState: StateFlow<UiState<SyncSnapshot<DepartmentEntry>>> = repository.observeDepartments()
         .map<SyncSnapshot<DepartmentEntry>, UiState<SyncSnapshot<DepartmentEntry>>> { UiState.Success(it) }
@@ -244,6 +244,12 @@ class RgsiViewModel(
         isForegroundActive = active
         if (active) {
             _nowMillis.value = System.currentTimeMillis()
+            val loaded = (routineState.value as? UiState.Success)?.data?.items
+            if (loaded != null) {
+                syncRemindersIfEnabled(loaded)
+            }
+        } else {
+            ClassReminderScheduler.pauseForegroundTimer()
         }
     }
 
@@ -253,20 +259,12 @@ class RgsiViewModel(
                 val now = System.currentTimeMillis()
                 if (isForegroundActive) {
                     _nowMillis.value = now
-                    val currentMinute = now / 60_000L
-                    if (currentMinute != lastCheckedMinute) {
-                        lastCheckedMinute = currentMinute
-                        if (preferences.value.notificationsEnabled) {
-                            val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
-                            if (routine.isNotEmpty()) {
-                                ClassReminderScheduler.notifyIfClassJustEndedInForeground(
-                                    context = appContext,
-                                    routine = routine,
-                                    language = preferences.value.language,
-                                    prefsRepo = prefsRepo,
-                                    nowMillis = now
-                                )
-                            }
+                    val currentDateIso = ClassReminderScheduler.currentLocalDateIso(now)
+                    if (currentDateIso != lastCheckedDateIso) {
+                        lastCheckedDateIso = currentDateIso
+                        val loaded = (routineState.value as? UiState.Success)?.data?.items
+                        if (loaded != null && preferences.value.notificationsEnabled) {
+                            syncRemindersIfEnabled(loaded)
                         }
                     }
                 }
@@ -375,31 +373,59 @@ class RgsiViewModel(
             prefsRepo.setNotificationsEnabled(enabled)
             if (enabled) {
                 val routine = (routineState.value as? UiState.Success)?.data?.items.orEmpty()
-                _lastReminderResult.value = ClassReminderScheduler.scheduleTodayReminders(
-                    context = appContext,
-                    routine = routine,
-                    language = preferences.value.language,
-                    prefsRepo = prefsRepo
-                )
+                _lastReminderResult.value = syncRemindersInternal(routine, enabled = true)
             } else {
+                ClassReminderScheduler.cancelAll(appContext, prefsRepo)
                 _lastReminderResult.value = null
             }
         }
     }
 
-    fun syncRemindersIfEnabled(routine: List<RoutineEntry>) {
-        if (!preferences.value.notificationsEnabled) {
-            _lastReminderResult.value = null
-            return
-        }
+    fun syncRemindersIfEnabled(
+        routine: List<RoutineEntry>,
+        enabled: Boolean = preferences.value.notificationsEnabled,
+        language: AppLanguage = preferences.value.language
+    ) {
         viewModelScope.launch {
-            _lastReminderResult.value = ClassReminderScheduler.scheduleTodayReminders(
-                context = appContext,
-                routine = routine,
-                language = preferences.value.language,
-                prefsRepo = prefsRepo
-            )
+            if (!enabled) {
+                ClassReminderScheduler.cancelAll(appContext, prefsRepo)
+                _lastReminderResult.value = null
+            } else {
+                _lastReminderResult.value = syncRemindersInternal(
+                    routine = routine,
+                    enabled = true,
+                    language = language
+                )
+            }
         }
+    }
+
+    private suspend fun syncRemindersInternal(
+        routine: List<RoutineEntry>,
+        enabled: Boolean,
+        language: AppLanguage = preferences.value.language
+    ): ReminderScheduleResult {
+        val prefs = preferences.value
+        val teachers = (teachersState.value as? UiState.Success)?.data?.items.orEmpty()
+        val selectedTeacher = TeacherEntry.findSaved(
+            teachers = teachers,
+            savedId = prefs.selectedTeacherId,
+            savedName = prefs.selectedTeacherName,
+            savedAbbr = prefs.selectedTeacherAbbr
+        )
+        val depts = (departmentsState.value as? UiState.Success)?.data?.items
+            ?: DefaultScheduleData.defaultDepartments
+        val deptMap = depts.associate { it.id to it.nameEn.trim() }
+        return ClassReminderScheduler.syncSchedule(
+            context = appContext,
+            routine = routine,
+            language = language,
+            prefsRepo = prefsRepo,
+            enabled = enabled,
+            isForeground = isForegroundActive,
+            isTeacherMode = selectedTeacher != null,
+            departmentNameById = deptMap
+        )
     }
 
     // --- Admin Actions (guarded both in UI & server-side firestore.rules) ---

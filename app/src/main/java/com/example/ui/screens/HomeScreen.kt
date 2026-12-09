@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -81,7 +86,9 @@ import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
+import com.example.notifications.ClassReminderReceiver
 import com.example.notifications.ReminderScheduleResult
+import com.example.notifications.ReminderStatus
 import com.example.ui.components.ClassCountdownPill
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
@@ -823,22 +830,34 @@ private fun HomeClassEndNotificationCard(
     onSetNotifications: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var permissionDenied by remember { mutableStateOf(false) }
+    var permissionGranted by remember {
+        mutableStateOf(ClassReminderReceiver.hasNotificationPermission(context))
+    }
+    var systemNotifsEnabled by remember {
+        mutableStateOf(ClassReminderReceiver.areSystemNotificationsEnabled(context))
+    }
 
-    val hasNotificationPermission: () -> Boolean = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                permissionGranted = ClassReminderReceiver.hasNotificationPermission(context)
+                systemNotifsEnabled = ClassReminderReceiver.areSystemNotificationsEnabled(context)
+                if (permissionGranted && systemNotifsEnabled) {
+                    permissionDenied = false
+                }
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        permissionGranted = granted
+        systemNotifsEnabled = ClassReminderReceiver.areSystemNotificationsEnabled(context)
         if (granted) {
             permissionDenied = false
             onSetNotifications(true)
@@ -846,6 +865,10 @@ private fun HomeClassEndNotificationCard(
             permissionDenied = true
             onSetNotifications(false)
         }
+    }
+
+    val openNotificationSettings: () -> Unit = {
+        openAppNotificationSettings(context)
     }
 
     val accent = LocalAccentGradient.current
@@ -945,7 +968,9 @@ private fun HomeClassEndNotificationCard(
                 } else {
                     Button(
                         onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+                            val currentlyGranted = ClassReminderReceiver.hasNotificationPermission(context)
+                            permissionGranted = currentlyGranted
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !currentlyGranted) {
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
                                 permissionDenied = false
@@ -969,39 +994,121 @@ private fun HomeClassEndNotificationCard(
                 }
             }
 
-            if (permissionDenied) {
+            val showDeniedBanner = permissionDenied ||
+                (notificationsEnabled && (!permissionGranted || reminderResult?.status == ReminderStatus.PERMISSION_DENIED))
+            val showSystemBlockedBanner = !showDeniedBanner &&
+                notificationsEnabled &&
+                (!systemNotifsEnabled || reminderResult?.status == ReminderStatus.SYSTEM_BLOCKED)
+
+            if (showDeniedBanner) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("home_notifications_denied_banner")
                 ) {
-                    Text(
-                        text = strings.notifDeniedMsg,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = strings.notifDeniedMsg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(
+                            onClick = openNotificationSettings,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("home_open_notif_settings_button")
+                        ) {
+                            Text(
+                                text = strings.notifOpenSettingsBtn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            } else if (showSystemBlockedBanner) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("home_notifications_blocked_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = strings.notifSystemBlockedMsg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(
+                            onClick = openNotificationSettings,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("home_open_notif_settings_button")
+                        ) {
+                            Text(
+                                text = strings.notifOpenSettingsBtn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             } else if (notificationsEnabled && reminderResult != null) {
-                val statusMsg = if (reminderResult.isWeekend || reminderResult.totalRemainingToday == 0) {
-                    strings.notifNoRemainingToday
-                } else {
-                    strings.notifScheduledSummary(reminderResult.scheduledCount)
+                val (statusMsg, isWarning) = when (reminderResult.status) {
+                    ReminderStatus.WEEKEND_OR_NO_CLASSES -> strings.notifWeekendNoClassesMsg to false
+                    ReminderStatus.NO_REMAINING_TODAY -> strings.notifNoRemainingToday to false
+                    ReminderStatus.ALARM_UNSUPPORTED -> strings.notifAlarmUnsupportedMsg to true
+                    ReminderStatus.SCHEDULE_FAILED -> strings.notifScheduleFailedMsg to true
+                    ReminderStatus.ACTIVE -> strings.notifScheduledSummary(
+                        count = reminderResult.scheduledCount,
+                        nextSubject = reminderResult.nextSubject,
+                        nextTime = reminderResult.nextTriggerTimeLabel
+                    ) to false
+                    ReminderStatus.PERMISSION_DENIED -> strings.notifDeniedMsg to true
+                    ReminderStatus.SYSTEM_BLOCKED -> strings.notifSystemBlockedMsg to true
+                    ReminderStatus.DISABLED -> strings.notifOffDesc to false
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    color = if (isWarning) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    },
+                    modifier = Modifier.testTag("home_notifications_status_banner")
                 ) {
-                    Text(
-                        text = statusMsg,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = statusMsg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isWarning) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                        if (reminderResult.status == ReminderStatus.ACTIVE && !reminderResult.exactBackgroundAlarmAvailable) {
+                            Text(
+                                text = strings.notifBgInexactHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1024,6 +1131,29 @@ private fun HomeClassEndNotificationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+internal fun openAppNotificationSettings(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+        }
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        try {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+            context.startActivity(fallback)
+        } catch (_: ActivityNotFoundException) {
         }
     }
 }
