@@ -150,12 +150,30 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Verify APK signature and write update metadata
+      - name: Sign (v1/v2/v3), align, and verify APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk RGSI-INSIDER.apk
-          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1 || true)
+          BUILD_TOOLS_DIR=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n1 || true)
+          APKSIGNER="${BUILD_TOOLS_DIR:+$BUILD_TOOLS_DIR/apksigner}"
+          ZIPALIGN="${BUILD_TOOLS_DIR:+$BUILD_TOOLS_DIR/zipalign}"
+          if [ -n "$ZIPALIGN" ] && [ -x "$ZIPALIGN" ]; then
+            "$ZIPALIGN" -P 16 -f 4 app/build/outputs/apk/debug/app-debug.apk RGSI-INSIDER.apk
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk RGSI-INSIDER.apk
+          fi
           if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs RGSI-INSIDER.apk
+            "$APKSIGNER" sign \
+              --ks debug.keystore \
+              --ks-key-alias androiddebugkey \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              RGSI-INSIDER.apk
+            "$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs RGSI-INSIDER.apk
+          fi
+          if [ -n "$ZIPALIGN" ] && [ -x "$ZIPALIGN" ]; then
+            "$ZIPALIGN" -c -P 16 4 RGSI-INSIDER.apk
           fi
           cat > version.json <<EOF
           {
