@@ -99,7 +99,7 @@ fun AdminScreen(
     onDeleteTeacher: (String) -> Unit,
     onSaveRoutine: (RoutineEntry, Boolean, () -> Unit) -> Unit,
     onDeleteRoutine: (String) -> Unit,
-    onSaveSharedLpgRoutine: (RoutineEntry, List<RoutineEntry>, () -> Unit) -> Unit,
+    onSaveSharedLpgRoutine: (RoutineEntry, List<RoutineEntry>, String?, () -> Unit) -> Unit,
     onDeleteSharedLpgRoutine: (List<String>) -> Unit,
     onSetLpgDepartmentsRoutineReviewed: (List<DepartmentEntry>, Boolean, Set<String>) -> Unit,
     onSaveExam: (ExamEntry, Boolean, () -> Unit) -> Unit,
@@ -182,7 +182,8 @@ fun AdminScreen(
                     Text(
                         text = strings.adminTitle,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = strings.adminSubtitle,
@@ -368,13 +369,11 @@ fun AdminScreen(
         ) {
             when (sectionIndex) {
                 0 -> {
-                    val isCloud = routineSnap?.isFromCloud == true
+                    val routineCloudIds = routineSnap?.cloudIds.orEmpty()
+                    val existingCloudDeptIds = deptSnap?.cloudIds.orEmpty()
                     if (activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID) {
                         val lpgDepts = allDepartments.filter { it.id in DefaultScheduleData.lpgDepartmentIdSet }
                         val deptNameById = allDepartments.associate { it.id to it.nameEn.trim() }
-                        val existingCloudDeptIds = if (deptSnap?.isFromCloud == true) {
-                            deptSnap.items.map { it.id }.toSet()
-                        } else emptySet()
                         val anyNeedsReview = lpgDepts.any { !it.effectiveRoutineReviewed }
                         val mergedLpg = mergeLpgRoutineEntries(
                             routineSnap?.items.orEmpty().filter { it.departmentId in DefaultScheduleData.lpgDepartmentIdSet }
@@ -405,22 +404,22 @@ fun AdminScreen(
                                     val names = group.primaryDepartmentLabel(deptNameById, "")
                                     "$names • ${strings.lpgPartialBadge(group.departmentIds.size)}"
                                 }
+                                val cloudIdsInGroup = group.entries.map { it.id }.filter { it in routineCloudIds }
                                 AdminItemRow(
                                     colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
                                     title = if (entry.freePeriod) "${strings.freePeriodLabel} • $scopeTag" else "${entry.subject} • $scopeTag",
                                     subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
                                     meta = if (entry.freePeriod) "" else "${entry.teacher} (${entry.teacherCode}) • ${strings.room} ${entry.room}",
                                     enabled = !isMutating,
-                                    onEdit = { editingSharedLpgRoutine = group to isCloud },
-                                    onDelete = if (isCloud) ({ onDeleteSharedLpgRoutine(group.entries.map { it.id }) }) else null
+                                    onEdit = { editingSharedLpgRoutine = group to cloudIdsInGroup.isNotEmpty() },
+                                    onDelete = if (cloudIdsInGroup.isNotEmpty()) ({ onDeleteSharedLpgRoutine(cloudIdsInGroup) }) else null
                                 )
                             }
                         }
                     } else {
                         val items = routineSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
                         val activeDept = allDepartments.firstOrNull { it.id == activeDeptFilterId }
-                        val isDeptCloud = deptSnap?.isFromCloud == true &&
-                            deptSnap.items.any { it.id == activeDeptFilterId }
+                        val isDeptCloud = activeDeptFilterId in existingCloudDeptIds
                         if (activeDept != null) {
                             item(key = "adm_r_review_${activeDept.id}") {
                                 AdminRoutineReviewCard(
@@ -445,14 +444,15 @@ fun AdminScreen(
                             }
                         } else {
                             items(items, key = { "adm_r_${it.id}" }) { entry ->
+                                val isEntryCloud = entry.id in routineCloudIds
                                 AdminItemRow(
                                     colorHex = DefaultScheduleData.resolveSubjectColorHex(entry.subject, entry.subjectColorHex),
                                     title = if (entry.freePeriod) strings.freePeriodLabel else entry.subject,
                                     subtitle = "${LocaleUtils.dayName(ClassDay.fromKey(entry.dayOfWeek), strings.lang, short = true)} • ${LocaleUtils.periodLabel(entry, strings.lang)} • ${LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)}",
                                     meta = if (entry.freePeriod) "" else "${entry.teacher} (${entry.teacherCode}) • ${strings.room} ${entry.room}",
                                     enabled = !isMutating,
-                                    onEdit = { editingRoutine = entry to isCloud },
-                                    onDelete = if (isCloud) ({ onDeleteRoutine(entry.id) }) else null
+                                    onEdit = { editingRoutine = entry to isEntryCloud },
+                                    onDelete = if (isEntryCloud) ({ onDeleteRoutine(entry.id) }) else null
                                 )
                             }
                         }
@@ -461,7 +461,7 @@ fun AdminScreen(
 
                 1 -> {
                     val items = examsSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
-                    val isCloud = examsSnap?.isFromCloud == true
+                    val examCloudIds = examsSnap?.cloudIds.orEmpty()
                     if (items.isEmpty()) {
                         item(key = "adm_e_empty") {
                             EmptyStateCard(
@@ -471,14 +471,15 @@ fun AdminScreen(
                         }
                     } else {
                         items(items, key = { "adm_e_${it.id}" }) { exam ->
+                            val isExamCloud = exam.id in examCloudIds
                             AdminItemRow(
                                 colorHex = DefaultScheduleData.resolveSubjectColorHex(exam.subject, exam.subjectColorHex),
                                 title = "${exam.subject} (${exam.subjectCode})",
                                 subtitle = LocaleUtils.formatIsoDate(exam.dateIso, strings.lang, includeDay = true),
                                 meta = LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang),
                                 enabled = !isMutating,
-                                onEdit = { editingExam = exam to isCloud },
-                                onDelete = if (isCloud) ({ onDeleteExam(exam.id) }) else null
+                                onEdit = { editingExam = exam to isExamCloud },
+                                onDelete = if (isExamCloud) ({ onDeleteExam(exam.id) }) else null
                             )
                         }
                     }
@@ -486,7 +487,7 @@ fun AdminScreen(
 
                 2 -> {
                     val items = noticesSnap?.items.orEmpty().filter { it.departmentId == activeDeptFilterId }
-                    val isCloud = noticesSnap?.isFromCloud == true
+                    val noticeCloudIds = noticesSnap?.cloudIds.orEmpty()
                     if (items.isEmpty()) {
                         item(key = "adm_n_empty") {
                             EmptyStateCard(
@@ -496,15 +497,16 @@ fun AdminScreen(
                         }
                     } else {
                         items(items, key = { "adm_n_${it.id}" }) { notice ->
+                            val isNoticeCloud = notice.id in noticeCloudIds
                             AdminItemRow(
                                 colorHex = if (notice.pinned) "#0F766E" else "#64748B",
                                 title = notice.title,
                                 subtitle = LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang),
                                 meta = notice.body,
                                 enabled = !isMutating,
-                                onEdit = { editingNotice = notice to isCloud },
-                                onDelete = if (isCloud) ({ onDeleteNotice(notice.id) }) else null,
-                                extraAction = if (isCloud) {
+                                onEdit = { editingNotice = notice to isNoticeCloud },
+                                onDelete = if (isNoticeCloud) ({ onDeleteNotice(notice.id) }) else null,
+                                extraAction = if (isNoticeCloud) {
                                     {
                                         IconButton(
                                             onClick = { onToggleNoticePin(notice.id, !notice.pinned) },
@@ -525,7 +527,7 @@ fun AdminScreen(
 
                 3 -> {
                     val items = allTeachers.filter { it.departmentId == activeDeptFilterId }
-                    val isCloud = teacherSnap?.isFromCloud == true
+                    val teacherCloudIds = teacherSnap?.cloudIds.orEmpty()
                     if (items.isEmpty()) {
                         item(key = "adm_t_empty") {
                             EmptyStateCard(
@@ -535,25 +537,27 @@ fun AdminScreen(
                         }
                     } else {
                         items(items, key = { "adm_t_${it.id}" }) { teacher ->
+                            val isTeacherCloud = teacher.id in teacherCloudIds
                             AdminItemRow(
                                 colorHex = if (teacher.active) "#0284C7" else "#64748B",
                                 title = teacher.displayLabel,
                                 subtitle = if (teacher.active) strings.adminActiveLabel else strings.adminInactiveLabel,
                                 meta = if (teacher.abbreviation.isNotBlank()) "Code: ${teacher.abbreviation}" else "",
                                 enabled = !isMutating,
-                                onEdit = { editingTeacher = teacher to isCloud },
-                                onDelete = if (isCloud) ({ onDeleteTeacher(teacher.id) }) else null
+                                onEdit = { editingTeacher = teacher to isTeacherCloud },
+                                onDelete = if (isTeacherCloud) ({ onDeleteTeacher(teacher.id) }) else null
                             )
                         }
                     }
                 }
 
                 else -> {
-                    val isCloud = deptSnap?.isFromCloud == true
+                    val deptCloudIds = deptSnap?.cloudIds.orEmpty()
                     items(allDepartments, key = { "adm_d_${it.id}" }) { dept ->
+                        val isDeptCloud = dept.id in deptCloudIds
                         AdminDepartmentRow(
                             dept = dept,
-                            isCloud = isCloud,
+                            isCloud = isDeptCloud,
                             enabled = !isMutating,
                             strings = strings,
                             onMoveUp = {
@@ -565,8 +569,8 @@ fun AdminScreen(
                                 onUpdateDepartmentOrder(dept.id, dept.displayOrder + 1)
                             },
                             onToggleActive = { next -> onToggleDepartmentActive(dept.id, next) },
-                            onEdit = { editingDepartment = dept to isCloud },
-                            onDelete = if (isCloud) ({ onDeleteDepartment(dept.id) }) else null
+                            onEdit = { editingDepartment = dept to isDeptCloud },
+                            onDelete = if (isDeptCloud) ({ onDeleteDepartment(dept.id) }) else null
                         )
                     }
                 }
@@ -592,7 +596,8 @@ fun AdminScreen(
         )
     }
 
-    editingSharedLpgRoutine?.let { (group, isCloud) ->
+    editingSharedLpgRoutine?.let { (group, _) ->
+        val routineCloudIds = routineSnap?.cloudIds.orEmpty()
         RoutineEditorDialog(
             initial = group?.representative,
             defaultDepartmentId = DefaultScheduleData.DEFAULT_DEPARTMENT_ID,
@@ -603,8 +608,10 @@ fun AdminScreen(
             isSharedLpgMode = true,
             onDismiss = { editingSharedLpgRoutine = null },
             onSave = { updated ->
-                val existingCloud = if (isCloud && group != null) group.entries else emptyList()
-                onSaveSharedLpgRoutine(updated, existingCloud) {
+                val existingCloud = group?.entries
+                    ?.filter { it.id in routineCloudIds }
+                    .orEmpty()
+                onSaveSharedLpgRoutine(updated, existingCloud, group?.representative?.sharedSlotKey) {
                     editingSharedLpgRoutine = null
                 }
             }

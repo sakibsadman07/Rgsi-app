@@ -47,7 +47,7 @@ object DefaultScheduleData {
             nameBn = "ল্যান্ড রিসোর্সেস",
             active = true,
             displayOrder = 3,
-            routineReviewed = false
+            routineReviewed = true
         ),
         DepartmentEntry(
             id = GEOINFORMATICS_DEPARTMENT_ID,
@@ -55,7 +55,7 @@ object DefaultScheduleData {
             nameBn = "জিওইনফরমেটিক্স",
             active = true,
             displayOrder = 4,
-            routineReviewed = false
+            routineReviewed = true
         )
     )
 
@@ -904,9 +904,8 @@ object DefaultScheduleData {
     )
 
     /**
-     * Independent initial copy of Photogrammetry's routine for Land Resources.
+     * Independent confirmed copy of Photogrammetry's routine for Land Resources.
      * Has its own unique IDs (`lr_*`) and departmentId so edits NEVER affect other departments.
-     * Marked `routineReviewed = false` ("Admin review needed") until an admin confirms it.
      */
     val landResourcesRoutineEntries: List<RoutineEntry> = routineEntries.map { entry ->
         entry.copy(
@@ -916,9 +915,8 @@ object DefaultScheduleData {
     }
 
     /**
-     * Independent initial copy of Photogrammetry's routine for Geoinformatics.
+     * Independent confirmed copy of Photogrammetry's routine for Geoinformatics.
      * Has its own unique IDs (`geo_*`) and departmentId so edits NEVER affect other departments.
-     * Marked `routineReviewed = false` ("Admin review needed") until an admin confirms it.
      */
     val geoinformaticsRoutineEntries: List<RoutineEntry> = routineEntries.map { entry ->
         entry.copy(

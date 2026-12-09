@@ -436,7 +436,19 @@ class RgsiViewModel(
         }
         viewModelScope.launch {
             _isMutating.value = true
-            val result = repository.saveRoutineEntry(entry, isExistingCloudDoc)
+            val seedMissing = if (!isExistingCloudDoc) {
+                val snap = (rawRoutineState.value as? UiState.Success)?.data
+                val cloudIds = snap?.cloudIds.orEmpty()
+                val deptHasCloudEntries = snap?.items.orEmpty().any {
+                    it.departmentId == entry.departmentId && it.id in cloudIds
+                }
+                if (!deptHasCloudEntries) {
+                    DefaultScheduleData.bundledRoutineForDepartment(entry.departmentId)
+                        .filter { it.id != entry.id }
+                } else emptyList()
+            } else emptyList()
+
+            val result = repository.saveRoutineEntry(entry, isExistingCloudDoc, seedMissing)
             _isMutating.value = false
             result.onSuccess {
                 _feedback.value = StatusBannerMessage(
@@ -471,6 +483,7 @@ class RgsiViewModel(
     fun saveSharedLpgRoutine(
         entry: RoutineEntry,
         existingCloudEntries: List<RoutineEntry>,
+        replacedSlotKey: String? = null,
         onDone: () -> Unit = {}
     ) {
         if (!_isAdmin.value) {
@@ -479,7 +492,32 @@ class RgsiViewModel(
         }
         viewModelScope.launch {
             _isMutating.value = true
-            val result = repository.saveSharedLpgRoutineEntry(entry, existingCloudEntries)
+            val snap = (rawRoutineState.value as? UiState.Success)?.data
+            val cloudIds = snap?.cloudIds.orEmpty()
+            val allItems = snap?.items.orEmpty()
+            val existingByDept = existingCloudEntries.associateBy { it.departmentId }
+            val seedMissingByDept = buildMap<String, List<RoutineEntry>> {
+                DefaultScheduleData.lpgDepartmentIds.forEach { deptId ->
+                    if (deptId !in existingByDept) {
+                        val hasCloudDocs = allItems.any { it.departmentId == deptId && it.id in cloudIds }
+                        if (!hasCloudDocs) {
+                            put(
+                                deptId,
+                                DefaultScheduleData.bundledRoutineForDepartment(deptId).filter { bundled ->
+                                    bundled.id != entry.id &&
+                                        (replacedSlotKey == null || bundled.sharedSlotKey != replacedSlotKey)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            val result = repository.saveSharedLpgRoutineEntry(
+                entry = entry,
+                existingCloudEntries = existingCloudEntries,
+                seedMissingEntriesByDept = seedMissingByDept
+            )
             _isMutating.value = false
             result.onSuccess {
                 val strings = com.example.util.AppStrings(preferences.value.language)
@@ -733,7 +771,19 @@ class RgsiViewModel(
         }
         viewModelScope.launch {
             _isMutating.value = true
-            val result = repository.saveTeacher(entry, isExistingCloudDoc)
+            val seedMissing = if (!isExistingCloudDoc) {
+                val snap = (teachersState.value as? UiState.Success)?.data
+                val cloudIds = snap?.cloudIds.orEmpty()
+                val deptHasCloudTeachers = snap?.items.orEmpty().any {
+                    it.departmentId == entry.departmentId && it.id in cloudIds
+                }
+                if (!deptHasCloudTeachers) {
+                    DefaultScheduleData.bundledTeachersForDepartment(entry.departmentId)
+                        .filter { it.id != entry.id }
+                } else emptyList()
+            } else emptyList()
+
+            val result = repository.saveTeacher(entry, isExistingCloudDoc, seedMissing)
             _isMutating.value = false
             result.onSuccess {
                 _feedback.value = StatusBannerMessage(

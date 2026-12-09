@@ -77,21 +77,15 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     val docs = snapshot.toObjects(
                         DepartmentEntry::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedWith(compareBy<DepartmentEntry> { it.displayOrder }.thenBy { it.nameEn.lowercase() })
-
-                    if (docs.isEmpty()) {
-                        SyncSnapshot(
-                            items = DefaultScheduleData.defaultDepartments,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = false
-                        )
-                    } else {
-                        SyncSnapshot(
-                            items = docs,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = true
-                        )
-                    }
+                    )
+                    val cloudIds = docs.mapTo(HashSet()) { it.id }
+                    val merged = CloudDataMerger.mergeDepartments(docs)
+                    SyncSnapshot(
+                        items = merged,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        isFromCloud = docs.isNotEmpty(),
+                        cloudIds = cloudIds
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -117,21 +111,15 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     val docs = snapshot.toObjects(
                         TeacherEntry::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedWith(compareBy<TeacherEntry> { it.name.lowercase() }.thenBy { it.abbreviation.lowercase() })
-
-                    if (docs.isEmpty()) {
-                        SyncSnapshot(
-                            items = DefaultScheduleData.defaultTeachers,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = false
-                        )
-                    } else {
-                        SyncSnapshot(
-                            items = docs,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = true
-                        )
-                    }
+                    )
+                    val cloudIds = docs.mapTo(HashSet()) { it.id }
+                    val merged = CloudDataMerger.mergeTeachers(docs)
+                    SyncSnapshot(
+                        items = merged,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        isFromCloud = docs.isNotEmpty(),
+                        cloudIds = cloudIds
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -158,23 +146,14 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                         RoutineEntry::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     )
-                    val sorted = docs.sortedWith(
-                        compareBy<RoutineEntry> { ClassDay.fromKey(it.dayOfWeek).ordinal }
-                            .thenBy { it.startPeriod }
+                    val cloudIds = docs.mapTo(HashSet()) { it.id }
+                    val merged = CloudDataMerger.mergeRoutineEntries(docs)
+                    SyncSnapshot(
+                        items = merged,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        isFromCloud = docs.isNotEmpty(),
+                        cloudIds = cloudIds
                     )
-                    if (sorted.isEmpty()) {
-                        SyncSnapshot(
-                            items = DefaultScheduleData.allBundledRoutineEntries,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = false
-                        )
-                    } else {
-                        SyncSnapshot(
-                            items = sorted,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = true
-                        )
-                    }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -200,21 +179,15 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     val docs = snapshot.toObjects(
                         ExamEntry::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedWith(compareBy<ExamEntry> { it.dateIso }.thenBy { it.startTime })
-
-                    if (docs.isEmpty()) {
-                        SyncSnapshot(
-                            items = DefaultScheduleData.examEntries,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = false
-                        )
-                    } else {
-                        SyncSnapshot(
-                            items = docs,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = true
-                        )
-                    }
+                    )
+                    val cloudIds = docs.mapTo(HashSet()) { it.id }
+                    val merged = CloudDataMerger.mergeExams(docs)
+                    SyncSnapshot(
+                        items = merged,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        isFromCloud = docs.isNotEmpty(),
+                        cloudIds = cloudIds
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -240,25 +213,15 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     val docs = snapshot.toObjects(
                         NoticeEntry::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedWith(
-                        compareByDescending<NoticeEntry> { it.pinned }
-                            .thenByDescending { it.publishedDateIso }
-                            .thenByDescending { it.createdAt?.seconds ?: 0L }
                     )
-
-                    if (docs.isEmpty()) {
-                        SyncSnapshot(
-                            items = DefaultScheduleData.initialNotices,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = false
-                        )
-                    } else {
-                        SyncSnapshot(
-                            items = docs,
-                            isFromCache = snapshot.metadata.isFromCache,
-                            isFromCloud = true
-                        )
-                    }
+                    val cloudIds = docs.mapTo(HashSet()) { it.id }
+                    val merged = CloudDataMerger.mergeNotices(docs)
+                    SyncSnapshot(
+                        items = merged,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        isFromCloud = docs.isNotEmpty(),
+                        cloudIds = cloudIds
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -446,7 +409,11 @@ class RgsiRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Admin CRUD: Teachers ---
-    suspend fun saveTeacher(entry: TeacherEntry, isExistingCloudDoc: Boolean): Result<Unit> {
+    suspend fun saveTeacher(
+        entry: TeacherEntry,
+        isExistingCloudDoc: Boolean,
+        seedMissingEntries: List<TeacherEntry> = emptyList()
+    ): Result<Unit> {
         var docPath = COLLECTION_TEACHERS
         return try {
             val uid = requireUserId()
@@ -480,18 +447,52 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     )
                 ).await()
             } else {
-                docRef.set(
-                    mapOf(
-                        "scope" to "public",
-                        "departmentId" to deptId,
-                        "name" to name,
-                        "abbreviation" to abbr,
-                        "active" to entry.active,
-                        "updatedBy" to uid,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                val extras = seedMissingEntries.filter { it.id != docRef.id && isValidDocId(it.id) }
+                if (extras.isEmpty()) {
+                    docRef.set(
+                        mapOf(
+                            "scope" to "public",
+                            "departmentId" to deptId,
+                            "name" to name,
+                            "abbreviation" to abbr,
+                            "active" to entry.active,
+                            "updatedBy" to uid,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    val batch = db.batch()
+                    batch.set(
+                        docRef,
+                        mapOf(
+                            "scope" to "public",
+                            "departmentId" to deptId,
+                            "name" to name,
+                            "abbreviation" to abbr,
+                            "active" to entry.active,
+                            "updatedBy" to uid,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                    extras.forEach { seed ->
+                        batch.set(
+                            db.collection(COLLECTION_TEACHERS).document(seed.id),
+                            mapOf(
+                                "scope" to "public",
+                                "departmentId" to seed.departmentId,
+                                "name" to seed.name,
+                                "abbreviation" to seed.abbreviation,
+                                "active" to seed.active,
+                                "updatedBy" to uid,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    batch.commit().await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -522,7 +523,11 @@ class RgsiRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Admin CRUD: Routine ---
-    suspend fun saveRoutineEntry(entry: RoutineEntry, isExistingCloudDoc: Boolean): Result<Unit> {
+    suspend fun saveRoutineEntry(
+        entry: RoutineEntry,
+        isExistingCloudDoc: Boolean,
+        seedMissingEntries: List<RoutineEntry> = emptyList()
+    ): Result<Unit> {
         var docPath = COLLECTION_ROUTINE
         return try {
             val uid = requireUserId()
@@ -582,28 +587,55 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                 )
                 docRef.update(updateMap).await()
             } else {
-                val createMap = mapOf<String, Any?>(
-                    "scope" to "public",
-                    "departmentId" to cleanDeptId,
-                    "semester" to semester,
-                    "dayOfWeek" to cleanDay,
-                    "startPeriod" to entry.startPeriod,
-                    "endPeriod" to entry.endPeriod,
-                    "startTime" to entry.startTime.trim(),
-                    "endTime" to entry.endTime.trim(),
-                    "subject" to subject,
-                    "subjectCode" to subjectCode,
-                    "subjectColorHex" to colorHex,
-                    "teacher" to teacher,
-                    "teacherCode" to teacherCode,
-                    "room" to room,
-                    "note" to note,
-                    "freePeriod" to entry.freePeriod,
-                    "updatedBy" to uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-                docRef.set(createMap).await()
+                val createMap = routineCreateMap(
+                    uid = uid,
+                    deptId = cleanDeptId,
+                    semester = semester,
+                    dayOfWeek = cleanDay,
+                    startPeriod = entry.startPeriod,
+                    endPeriod = entry.endPeriod,
+                    startTime = entry.startTime.trim(),
+                    endTime = entry.endTime.trim(),
+                    subject = subject,
+                    subjectCode = subjectCode,
+                    subjectColorHex = colorHex,
+                    teacher = teacher,
+                    teacherCode = teacherCode,
+                    room = room,
+                    note = note,
+                    freePeriod = entry.freePeriod
+                )
+                val extras = seedMissingEntries.filter { it.id != docRef.id && isValidDocId(it.id) }
+                if (extras.isEmpty()) {
+                    docRef.set(createMap).await()
+                } else {
+                    val batch = db.batch()
+                    batch.set(docRef, createMap)
+                    extras.forEach { seed ->
+                        batch.set(
+                            db.collection(COLLECTION_ROUTINE).document(seed.id),
+                            routineCreateMap(
+                                uid = uid,
+                                deptId = seed.departmentId,
+                                semester = seed.semester,
+                                dayOfWeek = seed.dayOfWeek,
+                                startPeriod = seed.startPeriod,
+                                endPeriod = seed.endPeriod,
+                                startTime = seed.startTime,
+                                endTime = seed.endTime,
+                                subject = seed.subject,
+                                subjectCode = seed.subjectCode,
+                                subjectColorHex = seed.subjectColorHex,
+                                teacher = seed.teacher,
+                                teacherCode = seed.teacherCode,
+                                room = seed.room,
+                                note = seed.note,
+                                freePeriod = seed.freePeriod
+                            )
+                        )
+                    }
+                    batch.commit().await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -624,7 +656,8 @@ class RgsiRepository(private val db: FirebaseFirestore) {
      */
     suspend fun saveSharedLpgRoutineEntry(
         entry: RoutineEntry,
-        existingCloudEntries: List<RoutineEntry>
+        existingCloudEntries: List<RoutineEntry>,
+        seedMissingEntriesByDept: Map<String, List<RoutineEntry>> = emptyMap()
     ): Result<Unit> {
         return try {
             val uid = requireUserId()
@@ -684,28 +717,53 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                     batch.update(docRef, updateMap)
                 } else {
                     val docRef = db.collection(COLLECTION_ROUTINE).document()
-                    val createMap = mapOf<String, Any?>(
-                        "scope" to "public",
-                        "departmentId" to deptId,
-                        "semester" to semester,
-                        "dayOfWeek" to cleanDay,
-                        "startPeriod" to entry.startPeriod,
-                        "endPeriod" to entry.endPeriod,
-                        "startTime" to entry.startTime.trim(),
-                        "endTime" to entry.endTime.trim(),
-                        "subject" to subject,
-                        "subjectCode" to subjectCode,
-                        "subjectColorHex" to colorHex,
-                        "teacher" to teacher,
-                        "teacherCode" to teacherCode,
-                        "room" to room,
-                        "note" to note,
-                        "freePeriod" to entry.freePeriod,
-                        "updatedBy" to uid,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ).filterValues { it != null }
-                    batch.set(docRef, createMap)
+                    batch.set(
+                        docRef,
+                        routineCreateMap(
+                            uid = uid,
+                            deptId = deptId,
+                            semester = semester,
+                            dayOfWeek = cleanDay,
+                            startPeriod = entry.startPeriod,
+                            endPeriod = entry.endPeriod,
+                            startTime = entry.startTime.trim(),
+                            endTime = entry.endTime.trim(),
+                            subject = subject,
+                            subjectCode = subjectCode,
+                            subjectColorHex = colorHex,
+                            teacher = teacher,
+                            teacherCode = teacherCode,
+                            room = room,
+                            note = note,
+                            freePeriod = entry.freePeriod
+                        )
+                    )
+                    seedMissingEntriesByDept[deptId]
+                        .orEmpty()
+                        .filter { it.id != docRef.id && isValidDocId(it.id) }
+                        .forEach { seed ->
+                            batch.set(
+                                db.collection(COLLECTION_ROUTINE).document(seed.id),
+                                routineCreateMap(
+                                    uid = uid,
+                                    deptId = seed.departmentId,
+                                    semester = seed.semester,
+                                    dayOfWeek = seed.dayOfWeek,
+                                    startPeriod = seed.startPeriod,
+                                    endPeriod = seed.endPeriod,
+                                    startTime = seed.startTime,
+                                    endTime = seed.endTime,
+                                    subject = seed.subject,
+                                    subjectCode = seed.subjectCode,
+                                    subjectColorHex = seed.subjectColorHex,
+                                    teacher = seed.teacher,
+                                    teacherCode = seed.teacherCode,
+                                    room = seed.room,
+                                    note = seed.note,
+                                    freePeriod = seed.freePeriod
+                                )
+                            )
+                        }
                 }
             }
             batch.commit().await()
@@ -721,6 +779,45 @@ class RgsiRepository(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    private fun routineCreateMap(
+        uid: String,
+        deptId: String,
+        semester: String,
+        dayOfWeek: String,
+        startPeriod: Int,
+        endPeriod: Int,
+        startTime: String,
+        endTime: String,
+        subject: String,
+        subjectCode: String?,
+        subjectColorHex: String,
+        teacher: String,
+        teacherCode: String,
+        room: String,
+        note: String?,
+        freePeriod: Boolean
+    ): Map<String, Any> = mapOf<String, Any?>(
+        "scope" to "public",
+        "departmentId" to deptId,
+        "semester" to semester,
+        "dayOfWeek" to dayOfWeek,
+        "startPeriod" to startPeriod,
+        "endPeriod" to endPeriod,
+        "startTime" to startTime,
+        "endTime" to endTime,
+        "subject" to subject,
+        "subjectCode" to subjectCode?.takeIf { it.isNotBlank() },
+        "subjectColorHex" to subjectColorHex,
+        "teacher" to teacher,
+        "teacherCode" to teacherCode,
+        "room" to room,
+        "note" to note?.takeIf { it.isNotBlank() },
+        "freePeriod" to freePeriod,
+        "updatedBy" to uid,
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    ).filterValues { it != null }.mapValues { it.value!! }
 
     /** Atomically deletes matching shared LPG routine docs across departments. */
     suspend fun deleteSharedLpgRoutineEntries(entryIds: List<String>): Result<Unit> {
@@ -1015,16 +1112,39 @@ class RgsiRepository(private val db: FirebaseFirestore) {
 
     /**
      * One-tap admin batch seed of all official 1st Semester 2026 routine, exams, and welcome notice.
+     * Safely updates pre-existing documents without overwriting `createdAt` (required by firestore.rules).
      */
     suspend fun seedDefaultData(): Result<Unit> {
         return try {
             val uid = requireUserId()
-            val batch = db.batch()
+            val existingDeptIds = db.collection(COLLECTION_DEPARTMENTS)
+                .whereEqualTo("scope", "public").get().await().documents.mapTo(HashSet()) { it.id }
+            val existingTeacherIds = db.collection(COLLECTION_TEACHERS)
+                .whereEqualTo("scope", "public").get().await().documents.mapTo(HashSet()) { it.id }
+            val existingRoutineIds = db.collection(COLLECTION_ROUTINE)
+                .whereEqualTo("scope", "public").get().await().documents.mapTo(HashSet()) { it.id }
+            val existingExamIds = db.collection(COLLECTION_EXAMS)
+                .whereEqualTo("scope", "public").get().await().documents.mapTo(HashSet()) { it.id }
+            val existingNoticeIds = db.collection(COLLECTION_NOTICES)
+                .whereEqualTo("scope", "public").get().await().documents.mapTo(HashSet()) { it.id }
+
+            val writes = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Pair<Boolean, Map<String, Any>>>>()
+
             DefaultScheduleData.defaultDepartments.forEach { dept ->
                 val ref = db.collection(COLLECTION_DEPARTMENTS).document(dept.id)
-                batch.set(
-                    ref,
-                    mapOf(
+                val exists = dept.id in existingDeptIds
+                val map = if (exists) {
+                    mapOf<String, Any>(
+                        "nameEn" to dept.nameEn,
+                        "nameBn" to dept.nameBn,
+                        "active" to dept.active,
+                        "displayOrder" to dept.displayOrder,
+                        "routineReviewed" to dept.effectiveRoutineReviewed,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                } else {
+                    mapOf<String, Any>(
                         "scope" to "public",
                         "nameEn" to dept.nameEn,
                         "nameBn" to dept.nameBn,
@@ -1035,13 +1155,24 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                )
+                }
+                writes += ref to (exists to map)
             }
+
             DefaultScheduleData.defaultTeachers.forEach { teacher ->
                 val ref = db.collection(COLLECTION_TEACHERS).document(teacher.id)
-                batch.set(
-                    ref,
-                    mapOf(
+                val exists = teacher.id in existingTeacherIds
+                val map = if (exists) {
+                    mapOf<String, Any>(
+                        "departmentId" to teacher.departmentId,
+                        "name" to teacher.name,
+                        "abbreviation" to teacher.abbreviation,
+                        "active" to teacher.active,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                } else {
+                    mapOf<String, Any>(
                         "scope" to "public",
                         "departmentId" to teacher.departmentId,
                         "name" to teacher.name,
@@ -1051,69 +1182,136 @@ class RgsiRepository(private val db: FirebaseFirestore) {
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                )
+                }
+                writes += ref to (exists to map)
             }
+
             DefaultScheduleData.allBundledRoutineEntries.forEach { entry ->
                 val ref = db.collection(COLLECTION_ROUTINE).document(entry.id)
-                val map = mapOf<String, Any?>(
-                    "scope" to "public",
-                    "departmentId" to entry.departmentId,
-                    "semester" to entry.semester,
-                    "dayOfWeek" to entry.dayOfWeek,
-                    "startPeriod" to entry.startPeriod,
-                    "endPeriod" to entry.endPeriod,
-                    "startTime" to entry.startTime,
-                    "endTime" to entry.endTime,
-                    "subject" to entry.subject,
-                    "subjectCode" to entry.subjectCode.takeIf { it.isNotBlank() },
-                    "subjectColorHex" to entry.subjectColorHex,
-                    "teacher" to entry.teacher,
-                    "teacherCode" to entry.teacherCode,
-                    "room" to entry.room,
-                    "note" to entry.note,
-                    "freePeriod" to entry.freePeriod,
-                    "updatedBy" to uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-                batch.set(ref, map)
+                val exists = entry.id in existingRoutineIds
+                val map = if (exists) {
+                    mapOf<String, Any?>(
+                        "departmentId" to entry.departmentId,
+                        "semester" to entry.semester,
+                        "dayOfWeek" to entry.dayOfWeek,
+                        "startPeriod" to entry.startPeriod,
+                        "endPeriod" to entry.endPeriod,
+                        "startTime" to entry.startTime,
+                        "endTime" to entry.endTime,
+                        "subject" to entry.subject,
+                        "subjectCode" to entry.subjectCode.takeIf { it.isNotBlank() },
+                        "subjectColorHex" to entry.subjectColorHex,
+                        "teacher" to entry.teacher,
+                        "teacherCode" to entry.teacherCode,
+                        "room" to entry.room,
+                        "note" to entry.note,
+                        "freePeriod" to entry.freePeriod,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }.mapValues { it.value!! }
+                } else {
+                    routineCreateMap(
+                        uid = uid,
+                        deptId = entry.departmentId,
+                        semester = entry.semester,
+                        dayOfWeek = entry.dayOfWeek,
+                        startPeriod = entry.startPeriod,
+                        endPeriod = entry.endPeriod,
+                        startTime = entry.startTime,
+                        endTime = entry.endTime,
+                        subject = entry.subject,
+                        subjectCode = entry.subjectCode,
+                        subjectColorHex = entry.subjectColorHex,
+                        teacher = entry.teacher,
+                        teacherCode = entry.teacherCode,
+                        room = entry.room,
+                        note = entry.note,
+                        freePeriod = entry.freePeriod
+                    )
+                }
+                writes += ref to (exists to map)
             }
+
             DefaultScheduleData.examEntries.forEach { exam ->
                 val ref = db.collection(COLLECTION_EXAMS).document(exam.id)
-                val map = mapOf<String, Any?>(
-                    "scope" to "public",
-                    "departmentId" to exam.departmentId,
-                    "subject" to exam.subject,
-                    "subjectCode" to exam.subjectCode,
-                    "subjectColorHex" to exam.subjectColorHex,
-                    "dateIso" to exam.dateIso,
-                    "startTime" to exam.startTime,
-                    "endTime" to exam.endTime,
-                    "room" to exam.room,
-                    "updatedBy" to uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-                batch.set(ref, map)
+                val exists = exam.id in existingExamIds
+                val map = if (exists) {
+                    mapOf<String, Any?>(
+                        "departmentId" to exam.departmentId,
+                        "subject" to exam.subject,
+                        "subjectCode" to exam.subjectCode,
+                        "subjectColorHex" to exam.subjectColorHex,
+                        "dateIso" to exam.dateIso,
+                        "startTime" to exam.startTime,
+                        "endTime" to exam.endTime,
+                        "room" to exam.room,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }.mapValues { it.value!! }
+                } else {
+                    mapOf<String, Any?>(
+                        "scope" to "public",
+                        "departmentId" to exam.departmentId,
+                        "subject" to exam.subject,
+                        "subjectCode" to exam.subjectCode,
+                        "subjectColorHex" to exam.subjectColorHex,
+                        "dateIso" to exam.dateIso,
+                        "startTime" to exam.startTime,
+                        "endTime" to exam.endTime,
+                        "room" to exam.room,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }.mapValues { it.value!! }
+                }
+                writes += ref to (exists to map)
             }
+
             DefaultScheduleData.initialNotices.forEach { notice ->
                 val ref = db.collection(COLLECTION_NOTICES).document(notice.id)
-                val map = mapOf<String, Any?>(
-                    "scope" to "public",
-                    "departmentId" to notice.departmentId,
-                    "title" to notice.title,
-                    "body" to notice.body,
-                    "publishedDateIso" to notice.publishedDateIso,
-                    "pinned" to notice.pinned,
-                    "imageUrl" to notice.imageUrl,
-                    "authorName" to notice.authorName,
-                    "updatedBy" to uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-                batch.set(ref, map)
+                val exists = notice.id in existingNoticeIds
+                val map = if (exists) {
+                    mapOf<String, Any?>(
+                        "departmentId" to notice.departmentId,
+                        "title" to notice.title,
+                        "body" to notice.body,
+                        "publishedDateIso" to notice.publishedDateIso,
+                        "pinned" to notice.pinned,
+                        "imageUrl" to notice.imageUrl,
+                        "authorName" to notice.authorName,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }.mapValues { it.value!! }
+                } else {
+                    mapOf<String, Any?>(
+                        "scope" to "public",
+                        "departmentId" to notice.departmentId,
+                        "title" to notice.title,
+                        "body" to notice.body,
+                        "publishedDateIso" to notice.publishedDateIso,
+                        "pinned" to notice.pinned,
+                        "imageUrl" to notice.imageUrl,
+                        "authorName" to notice.authorName,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ).filterValues { it != null }.mapValues { it.value!! }
+                }
+                writes += ref to (exists to map)
             }
-            batch.commit().await()
+
+            writes.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { (ref, info) ->
+                    val (exists, map) = info
+                    if (exists) {
+                        batch.update(ref, map)
+                    } else {
+                        batch.set(ref, map)
+                    }
+                }
+                batch.commit().await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -524,6 +524,7 @@ private fun GuestAppShell(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 snackbarHost = { SnackbarHost(guestSnackbarHostState) },
                 topBar = {
                     FloatingGlassTopBar(
@@ -902,6 +903,7 @@ private fun AuthenticatedAppShell(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     FloatingGlassTopBar(
@@ -1060,8 +1062,8 @@ private fun AuthenticatedAppShell(
                                             onDeleteTeacher = { id -> vm.deleteTeacher(id) },
                                             onSaveRoutine = { e, isCloud, done -> vm.saveRoutine(e, isCloud, done) },
                                             onDeleteRoutine = { id -> vm.deleteRoutine(id) },
-                                            onSaveSharedLpgRoutine = { e, existing, done ->
-                                                vm.saveSharedLpgRoutine(e, existing, done)
+                                            onSaveSharedLpgRoutine = { e, existing, slotKey, done ->
+                                                vm.saveSharedLpgRoutine(e, existing, slotKey, done)
                                             },
                                             onDeleteSharedLpgRoutine = { ids -> vm.deleteSharedLpgRoutine(ids) },
                                             onSetLpgDepartmentsRoutineReviewed = { depts, reviewed, cloudIds ->

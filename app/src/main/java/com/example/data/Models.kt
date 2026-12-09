@@ -151,15 +151,11 @@ data class DepartmentEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     /**
-     * True once an admin has explicitly confirmed this department's routine.
-     * For legacy cloud docs created before this field existed, Land Resources &
-     * Geoinformatics default to unreviewed until confirmed by an admin.
+     * True by default once bundled or confirmed by an admin; false only if explicitly
+     * marked by an admin via Mark review needed.
      */
     val effectiveRoutineReviewed: Boolean
-        get() = routineReviewed ?: (
-            id != DefaultScheduleData.LAND_RESOURCES_DEPARTMENT_ID &&
-                id != DefaultScheduleData.GEOINFORMATICS_DEPARTMENT_ID
-            )
+        get() = routineReviewed ?: true
 
     fun displayLabel(includeBengali: Boolean = true): String {
         val en = nameEn.trim()
@@ -451,7 +447,8 @@ data class NoticeEntry(
 data class SyncSnapshot<T>(
     val items: List<T>,
     val isFromCache: Boolean,
-    val isFromCloud: Boolean
+    val isFromCloud: Boolean,
+    val cloudIds: Set<String> = emptySet()
 )
 
 fun parseHexColor(hex: String?, fallback: Color = Color(0xFF0D9488)): Color {
