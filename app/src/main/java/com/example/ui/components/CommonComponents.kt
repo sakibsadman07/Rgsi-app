@@ -336,6 +336,12 @@ fun RgsiPatternBackground(
                             }
                         }
                 )
+                SeasonalBackdropEffect(
+                    season = accent.activeSeason,
+                    isDark = isDark,
+                    isLiteMode = isLite,
+                    reduceMotion = reduceMotion
+                )
             }
             // Separate lightweight GPU-composited radial glow layer (transform + opacity only)
             if (!isLite) {
