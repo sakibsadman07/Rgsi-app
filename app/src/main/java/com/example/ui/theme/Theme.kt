@@ -39,7 +39,8 @@ data class AccentGradient(
     val end: Color,
     val isLiteMode: Boolean,
     val isDark: Boolean,
-    val reduceMotion: Boolean = isLiteMode
+    val reduceMotion: Boolean = isLiteMode,
+    val winterThemeEnabled: Boolean = false
 )
 
 val LocalAccentGradient = staticCompositionLocalOf {
@@ -176,13 +177,21 @@ fun RgsiAppTheme(
     val isLiteMode = preferences.performanceMode == PerformanceMode.LITE ||
         (preferences.performanceMode == PerformanceMode.AUTO && isLowRam)
     val reduceMotion = isLiteMode || systemReducedMotion
-    val accentGradient = remember(basePrimary, baseSecondary, isLiteMode, isDark, reduceMotion) {
+    val accentGradient = remember(
+        basePrimary,
+        baseSecondary,
+        isLiteMode,
+        isDark,
+        reduceMotion,
+        preferences.winterThemeEnabled
+    ) {
         AccentGradient(
             start = basePrimary,
             end = baseSecondary,
             isLiteMode = isLiteMode,
             isDark = isDark,
-            reduceMotion = reduceMotion
+            reduceMotion = reduceMotion,
+            winterThemeEnabled = preferences.winterThemeEnabled
         )
     }
 

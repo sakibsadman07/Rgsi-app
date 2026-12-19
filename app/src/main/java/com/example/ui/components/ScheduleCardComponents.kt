@@ -53,6 +53,12 @@ import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
+import com.example.ui.theme.WinterIcyBlue
+import com.example.ui.theme.WinterIcyBlueSoft
+import com.example.ui.theme.WinterMutedLavenderSoft
+import com.example.ui.theme.WinterSoftTeal
+import com.example.ui.theme.WinterSoftTealSoft
+import com.example.ui.theme.WinterWarmCream
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.ui.theme.subjectBadgeBg
@@ -299,16 +305,27 @@ fun WeekendGlassCard(
     val accent = LocalAccentGradient.current
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
-    val blueAccent = if (isDark) GlassElectricBlueSoft else GlassElectricBlue
-    val secondaryAccent = if (isDark) GlassCyan else Color(0xFF0369A1)
+    val isWinter = accent.winterThemeEnabled
+    val blueAccent = when {
+        isWinter && isDark -> WinterIcyBlueSoft
+        isWinter -> WinterIcyBlue
+        isDark -> GlassElectricBlueSoft
+        else -> GlassElectricBlue
+    }
+    val secondaryAccent = when {
+        isWinter && isDark -> WinterSoftTealSoft
+        isWinter -> WinterSoftTeal
+        isDark -> GlassCyan
+        else -> Color(0xFF0369A1)
+    }
 
-    val borderStroke = remember(isDark, isLite) {
+    val borderStroke = remember(isDark, isLite, isWinter) {
         BorderStroke(
             width = if (isDark) 1.dp else 0.75.dp,
             brush = frostedGlassBorderBrush(
                 isDark = isDark,
                 isLiteMode = isLite,
-                accentHint = blueAccent
+                accentHint = if (isWinter && isDark) WinterMutedLavenderSoft else blueAccent
             )
         )
     }
@@ -406,8 +423,11 @@ fun WeekendGlassCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(
-                            if (isDark) Color.White.copy(alpha = 0.06f)
-                            else Color(0xFFF1F5F9)
+                            when {
+                                isDark -> Color.White.copy(alpha = 0.06f)
+                                isWinter -> WinterWarmCream
+                                else -> Color(0xFFF1F5F9)
+                            }
                         )
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,

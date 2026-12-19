@@ -44,6 +44,7 @@ class PreferencesRepository(private val context: Context) : com.example.notifica
         val SELECTED_TEACHER_NAME = stringPreferencesKey("selected_teacher_name")
         val SELECTED_TEACHER_ABBR = stringPreferencesKey("selected_teacher_abbr")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
+        val WINTER_THEME_ENABLED = booleanPreferencesKey("winter_theme_enabled")
     }
 
     private val _storageError = MutableStateFlow<String?>(null)
@@ -84,7 +85,8 @@ class PreferencesRepository(private val context: Context) : com.example.notifica
                 selectedTeacherId = savedTeacherId,
                 selectedTeacherName = savedTeacherName,
                 selectedTeacherAbbr = savedTeacherAbbr,
-                setupCompleted = completed
+                setupCompleted = completed,
+                winterThemeEnabled = prefs[Keys.WINTER_THEME_ENABLED] ?: true
             )
         }
 
@@ -98,6 +100,10 @@ class PreferencesRepository(private val context: Context) : com.example.notifica
 
     suspend fun setPerformanceMode(mode: PerformanceMode) {
         safeEdit("setPerformanceMode") { it[Keys.PERFORMANCE_MODE] = mode.key }
+    }
+
+    suspend fun setWinterThemeEnabled(enabled: Boolean) {
+        safeEdit("setWinterThemeEnabled") { it[Keys.WINTER_THEME_ENABLED] = enabled }
     }
 
     suspend fun setSwatchIndex(index: Int) {

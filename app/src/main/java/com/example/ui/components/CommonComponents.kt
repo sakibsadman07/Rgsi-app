@@ -102,6 +102,13 @@ import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.GlassLavenderSoft
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.WinterIcyBlue
+import com.example.ui.theme.WinterIcyBlueSoft
+import com.example.ui.theme.WinterMutedLavender
+import com.example.ui.theme.WinterMutedLavenderSoft
+import com.example.ui.theme.WinterSoftTeal
+import com.example.ui.theme.WinterSoftTealSoft
+import com.example.ui.theme.WinterWarmCream
 import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
 import com.example.ui.theme.StatusLiveFg
@@ -282,6 +289,51 @@ fun RgsiPatternBackground(
                             onDrawWithContent {
                                 drawContent()
                                 drawRect(color = veilColor)
+                            }
+                        }
+                )
+            }
+            // Optional static winter frosted gradient wash (icy blue, soft teal, warm cream, muted lavender).
+            // Zero animation, zero particles, zero blur overhead — disabled completely in Lite mode or when toggled off.
+            if (accent.winterThemeEnabled && !isLite) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val winterGradient = Brush.linearGradient(
+                                colors = if (isDark) {
+                                    listOf(
+                                        WinterIcyBlueSoft.copy(alpha = 0.085f),
+                                        WinterSoftTealSoft.copy(alpha = 0.055f),
+                                        WinterMutedLavenderSoft.copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    )
+                                } else {
+                                    listOf(
+                                        WinterIcyBlueSoft.copy(alpha = 0.14f),
+                                        WinterSoftTealSoft.copy(alpha = 0.09f),
+                                        WinterWarmCream.copy(alpha = 0.16f),
+                                        WinterMutedLavenderSoft.copy(alpha = 0.10f)
+                                    )
+                                },
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height)
+                            )
+                            val icyCornerGlow = Brush.radialGradient(
+                                colors = listOf(
+                                    (if (isDark) WinterIcyBlueSoft else WinterWarmCream).copy(alpha = if (isDark) 0.08f else 0.20f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.12f, size.height * 0.08f),
+                                radius = size.minDimension * 0.65f
+                            )
+                            onDrawBehind {
+                                drawRect(brush = winterGradient)
+                                drawCircle(
+                                    brush = icyCornerGlow,
+                                    radius = size.minDimension * 0.65f,
+                                    center = Offset(size.width * 0.12f, size.height * 0.08f)
+                                )
                             }
                         }
                 )
@@ -978,10 +1030,26 @@ fun FloatingGlassBottomBar(
     val accent = LocalAccentGradient.current
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
-    val blueGlow = if (isDark) GlassElectricBlueSoft else GlassElectricBlue
-    val lavenderGlow = if (isDark) GlassLavenderSoft else GlassElectricBlue
+    val isWinter = accent.winterThemeEnabled
+    val blueGlow = when {
+        isWinter && isDark -> WinterIcyBlueSoft
+        isWinter -> WinterIcyBlue
+        isDark -> GlassElectricBlueSoft
+        else -> GlassElectricBlue
+    }
+    val lavenderGlow = when {
+        isWinter && isDark -> WinterMutedLavenderSoft
+        isWinter -> WinterMutedLavender
+        isDark -> GlassLavenderSoft
+        else -> GlassElectricBlue
+    }
     val mutedInactive = if (isDark) Color(0xFFB4BED4) else Color(0xFF475569)
-    val activeInk = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+    val activeInk = when {
+        isWinter && isDark -> WinterIcyBlueSoft
+        isWinter -> WinterIcyBlue
+        isDark -> Color(0xFF93C5FD)
+        else -> Color(0xFF1D4ED8)
+    }
 
     val dockShape = RoundedCornerShape(24.dp)
     val lensShape = RoundedCornerShape(18.dp)
@@ -1031,10 +1099,17 @@ fun FloatingGlassBottomBar(
             )
         } else {
             Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFFBFDBFE),
-                    Color(0xFF93C5FD).copy(alpha = 0.75f)
-                )
+                colors = if (isWinter) {
+                    listOf(
+                        WinterIcyBlueSoft.copy(alpha = 0.72f),
+                        WinterSoftTealSoft.copy(alpha = 0.55f)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFBFDBFE),
+                        Color(0xFF93C5FD).copy(alpha = 0.75f)
+                    )
+                }
             )
         }
     }
@@ -1124,8 +1199,9 @@ fun FloatingGlassBottomBar(
                     }
                     val lensBg = if (item.selected) {
                         when {
-                            isLite -> if (isDark) Color(0xFF1E293B) else Color(0xFFEFF6FF)
-                            isDark -> GlassElectricBlue.copy(alpha = 0.22f)
+                            isLite -> if (isDark) Color(0xFF1E293B) else if (isWinter) Color(0xFFE0F2FE) else Color(0xFFEFF6FF)
+                            isDark -> blueGlow.copy(alpha = 0.20f)
+                            isWinter -> Color(0xFFE0F2FE).copy(alpha = 0.90f)
                             else -> Color(0xFFEFF6FF)
                         }
                     } else {

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -88,6 +89,7 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetWinterThemeEnabled: (Boolean) -> Unit = {},
     onSetPerformanceMode: (PerformanceMode) -> Unit,
     onSetUiScale: (Float) -> Unit = {},
     onSelectSwatch: (Int) -> Unit,
@@ -327,6 +329,49 @@ fun SettingsSheet(
                         modifier = Modifier.testTag("settings_theme_dark")
                     )
                 }
+            }
+
+            // Optional Winter Seasonal Theme
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AcUnit,
+                    contentDescription = strings.winterThemeLabel,
+                    tint = if (preferences.winterThemeEnabled) {
+                        if (com.example.ui.theme.LocalAccentGradient.current.isDark) com.example.ui.theme.WinterIcyBlueSoft
+                        else com.example.ui.theme.WinterIcyBlue
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = strings.winterThemeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = strings.winterThemeHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = preferences.winterThemeEnabled,
+                    onCheckedChange = onSetWinterThemeEnabled,
+                    modifier = Modifier.testTag("settings_winter_theme_switch")
+                )
             }
 
             // Global Display & Text Size

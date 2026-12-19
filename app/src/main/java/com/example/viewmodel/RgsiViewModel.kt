@@ -297,6 +297,10 @@ class RgsiViewModel(
         viewModelScope.launch { prefsRepo.setPerformanceMode(mode) }
     }
 
+    fun setWinterThemeEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setWinterThemeEnabled(enabled) }
+    }
+
     fun setUiScale(scale: Float) {
         viewModelScope.launch { prefsRepo.setUiScale(scale) }
     }

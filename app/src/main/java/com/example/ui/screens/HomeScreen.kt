@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -182,8 +183,25 @@ fun HomeScreen(
                     .background(heroBg)
             ) {
                 if (!accent.isLiteMode) {
-                    val heroStart = if (accent.isDark) Color(0xE00A193E) else accent.start.copy(alpha = 0.86f)
-                    val heroEnd = if (accent.isDark) Color(0x9A0D3B73) else accent.end.copy(alpha = 0.58f)
+                    val isWinter = accent.winterThemeEnabled
+                    val heroStart = when {
+                        isWinter && accent.isDark -> Color(0xE20C2238)
+                        isWinter -> Color(0xDC0E5E75)
+                        accent.isDark -> Color(0xE00A193E)
+                        else -> accent.start.copy(alpha = 0.86f)
+                    }
+                    val heroMid = when {
+                        isWinter && accent.isDark -> Color(0xB80F3E4E)
+                        isWinter -> Color(0xBA0F766E)
+                        else -> null
+                    }
+                    val heroEnd = when {
+                        isWinter && accent.isDark -> Color(0xA63C3166)
+                        isWinter -> Color(0xA652498C)
+                        accent.isDark -> Color(0x9A0D3B73)
+                        else -> accent.end.copy(alpha = 0.58f)
+                    }
+                    val heroColors = if (heroMid != null) listOf(heroStart, heroMid, heroEnd) else listOf(heroStart, heroEnd)
                     Image(
                         painter = painterResource(id = R.drawable.img_rgsi_hero_1796654017056),
                         contentDescription = null,
@@ -191,7 +209,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .matchParentSize()
                             .drawWithCache {
-                                val overlay = Brush.linearGradient(listOf(heroStart, heroEnd))
+                                val overlay = Brush.linearGradient(heroColors)
                                 onDrawWithContent {
                                     drawContent()
                                     drawRect(brush = overlay)
@@ -267,6 +285,34 @@ fun HomeScreen(
                                 text = strings.classStartInfo,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
+
+                    if (accent.winterThemeEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("home_winter_greeting"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AcUnit,
+                                contentDescription = strings.winterBadgeLabel,
+                                tint = Color(0xFFFDF8F0),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = strings.winterGreeting,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFFDF8F0),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
