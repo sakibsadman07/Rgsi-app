@@ -57,7 +57,8 @@ fun SeasonalBackdropEffect(
     isDark: Boolean,
     isLiteMode: Boolean,
     reduceMotion: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxParticles: Int? = null
 ) {
     if (season == AppSeason.NONE || isLiteMode || reduceMotion) return
 
@@ -73,11 +74,11 @@ fun SeasonalBackdropEffect(
                 var lastFrameNs = 0L
                 var consecutiveSlowFrames = 0
                 val cycleSeconds = when (season) {
-                    AppSeason.MONSOON -> 3.6f
-                    AppSeason.WINTER -> 14f
-                    AppSeason.SPRING -> 18f
+                    AppSeason.MONSOON -> 3.2f
+                    AppSeason.WINTER -> 10.5f
+                    AppSeason.SPRING -> 15f
                     AppSeason.SUMMER -> 10f
-                    AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 16f
+                    AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 14f
                     AppSeason.NONE -> 12f
                 }
                 while (true) {
@@ -101,7 +102,7 @@ fun SeasonalBackdropEffect(
             }
         }
 
-        val particles = remember(season) { buildParticlesFor(season) }
+        val particles = remember(season, maxParticles) { buildParticlesFor(season, maxParticles) }
         val leafPath = remember { Path() }
 
         Canvas(
@@ -125,36 +126,37 @@ fun SeasonalBackdropEffect(
     }
 }
 
-private fun buildParticlesFor(season: AppSeason): List<SeasonalParticle> {
+private fun buildParticlesFor(season: AppSeason, maxParticles: Int? = null): List<SeasonalParticle> {
     val seed = season.ordinal * 997 + 42
     val rng = Random(seed)
-    val count = when (season) {
-        AppSeason.WINTER -> 11
-        AppSeason.SPRING -> 7
-        AppSeason.MONSOON -> 14
+    val defaultCount = when (season) {
+        AppSeason.WINTER -> 32
+        AppSeason.SPRING -> 10
+        AppSeason.MONSOON -> 18
         AppSeason.SUMMER -> 0
-        AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 7
+        AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 10
         AppSeason.NONE -> 0
     }
+    val count = if (maxParticles != null) minOf(defaultCount, maxParticles) else defaultCount
     return List(count) { idx ->
         SeasonalParticle(
-            xFraction = (idx + 0.18f + rng.nextFloat() * 0.64f) / count.coerceAtLeast(1),
+            xFraction = (idx + 0.12f + rng.nextFloat() * 0.76f) / count.coerceAtLeast(1),
             yOffset = rng.nextFloat(),
             sizeDp = when (season) {
-                AppSeason.WINTER -> 2.0f + rng.nextFloat() * 2.2f
-                AppSeason.SPRING -> 4.6f + rng.nextFloat() * 2.6f
-                AppSeason.MONSOON -> 16f + rng.nextFloat() * 12f
-                AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 5.8f + rng.nextFloat() * 2.8f
+                AppSeason.WINTER -> 3.2f + rng.nextFloat() * 4.2f
+                AppSeason.SPRING -> 5.0f + rng.nextFloat() * 2.8f
+                AppSeason.MONSOON -> 18f + rng.nextFloat() * 14f
+                AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 6.2f + rng.nextFloat() * 3.0f
                 else -> 3f
             },
             speedFactor = when (season) {
                 AppSeason.MONSOON -> if (idx % 3 == 0) 2f else 1f
-                else -> if (idx % 2 == 0) 1f else 2f
+                else -> if (idx % 3 == 0) 2f else 1f
             },
-            swayAmpDp = 6f + rng.nextFloat() * 12f,
+            swayAmpDp = 8f + rng.nextFloat() * 14f,
             swayPhase = rng.nextFloat(),
             rotationDeg = rng.nextFloat() * 360f,
-            alphaFactor = 0.55f + rng.nextFloat() * 0.45f,
+            alphaFactor = 0.65f + rng.nextFloat() * 0.35f,
             variant = idx % 3
         )
     }
@@ -166,10 +168,12 @@ private fun DrawScope.drawSnowflakes(
     twoPi: Float,
     isDark: Boolean
 ) {
-    val baseColor = if (isDark) Color(0xFFE0F2FE) else Color(0xFF0E7490)
-    val baseAlpha = if (isDark) 0.30f else 0.20f
-    val padY = 16.dp.toPx()
+    val flakeColor = if (isDark) Color(0xFFF0F9FF) else Color(0xFF0E7490)
+    val haloColor = if (isDark) Color(0xFF7DD3FC) else Color(0xFFFFFFFF)
+    val baseAlpha = if (isDark) 0.72f else 0.44f
+    val padY = 20.dp.toPx()
     val travelH = size.height + padY * 2f
+    val crystalStroke = 1.05.dp.toPx()
 
     particles.forEach { flake ->
         val progress = (flake.yOffset + phase * flake.speedFactor) % 1f
@@ -177,12 +181,52 @@ private fun DrawScope.drawSnowflakes(
         val sway = sin(((phase * flake.speedFactor + flake.swayPhase) % 1f) * twoPi) * flake.swayAmpDp.dp.toPx()
         val x = (flake.xFraction * size.width + sway).coerceIn(0f, size.width)
         val radius = flake.sizeDp.dp.toPx() * 0.5f
-        val fade = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
-        drawCircle(
-            color = baseColor.copy(alpha = baseAlpha * flake.alphaFactor * fade),
-            radius = radius,
-            center = Offset(x, y)
-        )
+        val fade = (0.35f + 0.65f * sin(progress * PI.toFloat()).coerceIn(0f, 1f))
+        val alpha = (baseAlpha * flake.alphaFactor * fade).coerceIn(0f, 0.92f)
+
+        if (flake.variant == 0) {
+            // Delicate 6-point crystalline snowflake
+            val angle = flake.rotationDeg + phase * 180f
+            rotate(degrees = angle, pivot = Offset(x, y)) {
+                drawLine(
+                    color = flakeColor.copy(alpha = alpha),
+                    start = Offset(x - radius, y),
+                    end = Offset(x + radius, y),
+                    strokeWidth = crystalStroke,
+                    cap = StrokeCap.Round
+                )
+                rotate(degrees = 60f, pivot = Offset(x, y)) {
+                    drawLine(
+                        color = flakeColor.copy(alpha = alpha),
+                        start = Offset(x - radius, y),
+                        end = Offset(x + radius, y),
+                        strokeWidth = crystalStroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+                rotate(degrees = 120f, pivot = Offset(x, y)) {
+                    drawLine(
+                        color = flakeColor.copy(alpha = alpha),
+                        start = Offset(x - radius, y),
+                        end = Offset(x + radius, y),
+                        strokeWidth = crystalStroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        } else {
+            // Soft glowing round snowflake
+            drawCircle(
+                color = haloColor.copy(alpha = alpha * 0.34f),
+                radius = radius * 1.7f,
+                center = Offset(x, y)
+            )
+            drawCircle(
+                color = flakeColor.copy(alpha = alpha),
+                radius = radius,
+                center = Offset(x, y)
+            )
+        }
     }
 }
 

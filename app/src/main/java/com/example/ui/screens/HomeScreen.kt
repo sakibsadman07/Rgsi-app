@@ -212,6 +212,16 @@ fun HomeScreen(
                                 }
                             }
                     )
+                    if (seasonPalette?.season == com.example.ui.theme.AppSeason.WINTER && !accent.reduceMotion) {
+                        com.example.ui.components.SeasonalBackdropEffect(
+                            season = com.example.ui.theme.AppSeason.WINTER,
+                            isDark = true,
+                            isLiteMode = accent.isLiteMode,
+                            reduceMotion = accent.reduceMotion,
+                            modifier = Modifier.matchParentSize(),
+                            maxParticles = 12
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier
