@@ -121,9 +121,9 @@ private fun NoticeCard(
         isLive = false,
         isMuted = false,
         modifier = Modifier.testTag("notice_card_${notice.id}"),
-        horizontalPadding = 14.dp,
-        verticalPadding = 12.dp,
-        verticalSpacing = 8.dp
+        horizontalPadding = 16.dp,
+        verticalPadding = 14.dp,
+        verticalSpacing = 9.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -155,7 +155,7 @@ private fun NoticeCard(
                             imageVector = Icons.Filled.PushPin,
                             contentDescription = strings.pinned,
                             tint = if (accent.isDark) blueAccent else Color(0xFF1D4ED8),
-                            modifier = Modifier.size(11.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = strings.pinned,

@@ -755,9 +755,9 @@ private fun TeacherClassCard(
         onClick = if (hasExpandableDetails) ({ expanded = !expanded }) else null,
         onClickLabel = if (hasExpandableDetails) strings.lpgTapForDetails else null,
         modifier = Modifier.testTag("teacher_class_card_${merged.key}"),
-        horizontalPadding = 14.dp,
-        verticalPadding = 10.dp,
-        verticalSpacing = 4.dp
+        horizontalPadding = 16.dp,
+        verticalPadding = 13.dp,
+        verticalSpacing = 6.dp
     ) {
         // 1. Subject name (clearest) + compact status label + expand chevron
         Row(
@@ -824,7 +824,7 @@ private fun TeacherClassCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = timeRangeText,
@@ -856,7 +856,7 @@ private fun TeacherClassCard(
                 imageVector = Icons.Outlined.School,
                 contentDescription = null,
                 tint = if (merged.isLpgCombined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = departmentLabel,
@@ -895,7 +895,7 @@ private fun TeacherClassCard(
                     imageVector = Icons.Outlined.MeetingRoom,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = if (showWeekdayBadge) "$weekdayText • $roomDisplay" else roomDisplay,
@@ -913,7 +913,7 @@ private fun TeacherClassCard(
                     imageVector = Icons.Outlined.Layers,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = "$periodText ($durationText)",

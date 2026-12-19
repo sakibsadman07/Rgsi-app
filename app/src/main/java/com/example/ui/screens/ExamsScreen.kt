@@ -263,9 +263,9 @@ private fun ExamCard(
         isLive = countdown.isLive,
         isMuted = countdown.isCompleted,
         modifier = Modifier.testTag("exam_card_${exam.subjectCode}"),
-        horizontalPadding = 14.dp,
-        verticalPadding = 10.dp,
-        verticalSpacing = 4.dp
+        horizontalPadding = 16.dp,
+        verticalPadding = 13.dp,
+        verticalSpacing = 6.dp
     ) {
         // 1. Subject name (clearest) + compact status label
         Row(
@@ -315,7 +315,7 @@ private fun ExamCard(
                     imageVector = Icons.Outlined.CalendarToday,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = dateText,
@@ -338,7 +338,7 @@ private fun ExamCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = timeText,
@@ -365,7 +365,7 @@ private fun ExamCard(
                     imageVector = Icons.Outlined.Layers,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = indexAndCodeText,
@@ -385,7 +385,7 @@ private fun ExamCard(
                         imageVector = Icons.Outlined.MeetingRoom,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = roomText,
@@ -444,13 +444,13 @@ private fun CountdownTile(
     val tileShape = RoundedCornerShape(10.dp)
     val tileFill = when {
         accent.isLiteMode -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-        isDark -> Color.White.copy(alpha = 0.055f)
-        else -> Color(0xFFDBEAFE).copy(alpha = 0.42f)
+        isDark -> Color.White.copy(alpha = 0.06f)
+        else -> Color(0xFFF8FAFC)
     }
     val tileBorder = when {
         accent.isLiteMode -> Color.Transparent
-        isDark -> Color.White.copy(alpha = 0.09f)
-        else -> Color(0xFFBFDBFE).copy(alpha = 0.65f)
+        isDark -> Color.White.copy(alpha = 0.10f)
+        else -> Color(0xFFE2E8F0)
     }
     Box(
         modifier = modifier

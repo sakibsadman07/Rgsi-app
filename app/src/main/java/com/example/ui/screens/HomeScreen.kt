@@ -565,9 +565,9 @@ fun HomeScreen(
                         isLive = cd.isLive,
                         onClick = onOpenExams,
                         modifier = Modifier.testTag("home_next_exam_card"),
-                        horizontalPadding = 14.dp,
-                        verticalPadding = 10.dp,
-                        verticalSpacing = 4.dp
+                        horizontalPadding = 16.dp,
+                        verticalPadding = 13.dp,
+                        verticalSpacing = 6.dp
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -719,7 +719,7 @@ private fun RoutineSectionHeader(
                     imageVector = Icons.Outlined.CalendarToday,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = dateLine,
@@ -815,7 +815,7 @@ private fun RolloverNoticeCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         if (accent.isDark) Color.White.copy(alpha = 0.05f)
-                        else Color(0xFFDBEAFE).copy(alpha = 0.42f)
+                        else Color(0xFFF1F5F9)
                     )
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1213,9 +1213,9 @@ private fun SpotlightClassCard(
         isLive = isLive,
         elevated = true,
         modifier = Modifier.testTag("home_spotlight_card"),
-        horizontalPadding = 14.dp,
-        verticalPadding = 11.dp,
-        verticalSpacing = 4.dp
+        horizontalPadding = 16.dp,
+        verticalPadding = 13.dp,
+        verticalSpacing = 6.dp
     ) {
         // Subtle header eyebrow + compact status
         Row(
@@ -1278,7 +1278,7 @@ private fun SpotlightClassCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang),
@@ -1308,7 +1308,7 @@ private fun SpotlightClassCard(
                     imageVector = Icons.Outlined.Person,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = teacherText,
@@ -1336,7 +1336,7 @@ private fun SpotlightClassCard(
                         imageVector = Icons.Outlined.MeetingRoom,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = roomText,
@@ -1355,7 +1355,7 @@ private fun SpotlightClassCard(
                     imageVector = Icons.Outlined.Layers,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = periodText,

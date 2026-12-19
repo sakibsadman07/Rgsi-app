@@ -24,14 +24,14 @@ val NotoSansBengaliFamily = FontFamily(
 )
 
 /**
- * Balanced, refined type scale tuned for both English (Plus Jakarta Sans) and Bangla (Noto Sans Bengali).
- * Avoids oversized text while keeping Bangla ascenders/descenders unclipped with gentle extra line-height.
+ * Slightly enlarged (~10–15%) readable type scale tuned for both English (Plus Jakarta Sans)
+ * and Bangla (Noto Sans Bengali) with extra line-height headroom for Bangla scripts.
  */
 fun buildAppTypography(language: AppLanguage): Typography {
     val isBn = language == AppLanguage.BN
     val bodyFamily = if (isBn) NotoSansBengaliFamily else PlusJakartaSansFamily
     val displayFamily = if (isBn) NotoSansBengaliFamily else PlusJakartaSansFamily
-    val lhBump = if (isBn) 2f else 0f
+    val lhBump = if (isBn) 2.5f else 0f
     val displayTracking = if (isBn) 0.sp else (-0.25).sp
     val titleTracking = if (isBn) 0.sp else (-0.1).sp
 
@@ -39,72 +39,72 @@ fun buildAppTypography(language: AppLanguage): Typography {
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            lineHeight = (29f + lhBump).sp,
+            fontSize = 25.sp,
+            lineHeight = (32f + lhBump).sp,
             letterSpacing = displayTracking
         ),
         headlineSmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 19.sp,
-            lineHeight = (25f + lhBump).sp,
+            fontSize = 21.5.sp,
+            lineHeight = (28f + lhBump).sp,
             letterSpacing = displayTracking
         ),
         titleLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
-            lineHeight = (23f + lhBump).sp,
+            fontSize = 19.sp,
+            lineHeight = (26f + lhBump).sp,
             letterSpacing = titleTracking
         ),
         titleMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
-            lineHeight = (21f + lhBump).sp,
+            fontSize = 17.sp,
+            lineHeight = (23.5f + lhBump).sp,
             letterSpacing = titleTracking
         ),
         titleSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.5.sp,
-            lineHeight = (19f + lhBump).sp
+            fontSize = 15.sp,
+            lineHeight = (21f + lhBump).sp
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.5.sp,
-            lineHeight = (21f + lhBump).sp
+            fontSize = 16.sp,
+            lineHeight = (23f + lhBump).sp
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 13.5.sp,
-            lineHeight = (19f + lhBump).sp
+            fontSize = 15.sp,
+            lineHeight = (21f + lhBump).sp
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.5.sp,
-            lineHeight = (17.5f + lhBump).sp
+            fontSize = 14.sp,
+            lineHeight = (19.5f + lhBump).sp
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = (18f + lhBump).sp
+            fontSize = 14.5.sp,
+            lineHeight = (20f + lhBump).sp
         ),
         labelMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.5.sp,
-            lineHeight = (16f + lhBump).sp
+            fontSize = 13.sp,
+            lineHeight = (17.5f + lhBump).sp
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = (14.5f + lhBump).sp
+            fontSize = 12.sp,
+            lineHeight = (16f + lhBump).sp
         )
     )
 }

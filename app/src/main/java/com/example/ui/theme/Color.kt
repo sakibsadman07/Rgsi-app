@@ -6,37 +6,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
-// Clean light palette harmonized with sky-blue geometric wallpaper & milky frosted glass panels
-val LightBackground = Color(0xFFD4E9FF)
-val LightSurface = Color(0xFFF6FAFF)
-val LightSurfaceLow = Color(0xFFEFF6FF)
-val LightSurfaceContainer = Color(0xFFE8F2FE)
-val LightSurfaceHigh = Color(0xFFDCEBFC)
-val LightSurfaceVariant = Color(0xFFE4EEF9)
-val LightOutline = Color(0xFFB3C9E2)
-val LightOutlineVariant = Color(0xFFCEE0F2)
-val LightOnSurface = Color(0xFF0A1629)
-val LightOnSurfaceVariant = Color(0xFF3E5573)
+// Clean, bright Light Mode palette — solid white & soft off-white surfaces with dark navy/charcoal text
+val LightBackground = Color(0xFFF1F5F9)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceLow = Color(0xFFF8FAFC)
+val LightSurfaceContainer = Color(0xFFF1F5F9)
+val LightSurfaceHigh = Color(0xFFE2E8F0)
+val LightSurfaceVariant = Color(0xFFEEF2F7)
+val LightOutline = Color(0xFFCBD5E1)
+val LightOutlineVariant = Color(0xFFE2E8F0)
+val LightOnSurface = Color(0xFF0F172A)
+val LightOnSurfaceVariant = Color(0xFF334155)
 
-// Deep midnight-navy glassmorphism dark palette
-val DarkBackground = Color(0xFF02061B)
-val DarkSurface = Color(0xFF0A142E)
-val DarkSurfaceLow = Color(0xFF060E24)
-val DarkSurfaceContainer = Color(0xFF0E1B3A)
-val DarkSurfaceHigh = Color(0xFF13244B)
-val DarkSurfaceVariant = Color(0xFF16274F)
-val DarkOutline = Color(0xFF325082)
-val DarkOutlineVariant = Color(0xFF213761)
-val DarkOnSurface = Color(0xFFF3F6FC)
-val DarkOnSurfaceVariant = Color(0xFF9FB3CE)
+// Sleek Dark Mode palette harmonized with deep obsidian & subtle glowing lavender contours
+val DarkBackground = Color(0xFF05060A)
+val DarkSurface = Color(0xFF10131C)
+val DarkSurfaceLow = Color(0xFF0A0C12)
+val DarkSurfaceContainer = Color(0xFF151926)
+val DarkSurfaceHigh = Color(0xFF1B2030)
+val DarkSurfaceVariant = Color(0xFF21273A)
+val DarkOutline = Color(0xFF3A4360)
+val DarkOutlineVariant = Color(0xFF272E44)
+val DarkOnSurface = Color(0xFFF4F6FB)
+val DarkOnSurfaceVariant = Color(0xFFB4BED4)
 
-// Core glassmorphism brand accents
-val GlassElectricBlue = Color(0xFF3B82F6)
+// Core brand & UI accents
+val GlassElectricBlue = Color(0xFF2563EB)
 val GlassElectricBlueSoft = Color(0xFF60A5FA)
 val GlassCyan = Color(0xFF22D3EE)
 val GlassCyanSoft = Color(0xFF67E8F9)
+val GlassLavenderSoft = Color(0xFFC4B5FD)
 
-// Semantic status accents (refined for high legibility on dark & light glass)
+// Semantic status accents (high legibility on both solid white and dark obsidian cards)
 val StatusLiveBg = Color(0xFFDCFCE7)
 val StatusLiveFg = Color(0xFF15803D)
 val StatusLiveBgDark = Color(0xFF0F3D29)
@@ -47,17 +48,17 @@ val StatusWarnFg = Color(0xFFB45309)
 val StatusWarnBgDark = Color(0xFF3B1E08)
 val StatusWarnFgDark = Color(0xFFFCD34D)
 
-/** Shared refined rounded-rectangle corner shape (16.dp) for frosted glass cards. */
+/** Shared refined rounded-rectangle corner shape (16.dp) for cards. */
 val FrostedCardShape = RoundedCornerShape(16.dp)
 
 /** Slightly larger rounded shape (18.dp) reserved for featured panels like Weekend cards. */
 val FeaturedGlassCardShape = RoundedCornerShape(18.dp)
 
 /**
- * Translucent frosted glass fill color:
- * - Dark theme: refined translucent dark navy so the midnight cobalt background subtly glows through
- *   while soft-white text retains crisp contrast.
- * - Light theme: milky-white frosted glass (~81%–88% opacity) with crisp dark ink legibility.
+ * Surface fill color tuned for strong readability over any wallpaper:
+ * - Light theme: crisp solid white (zero washout over bright/gray backgrounds).
+ * - Dark theme: rich high-opacity obsidian glass so background contours subtly show through
+ *   while soft-white text keeps razor-sharp contrast.
  * - Lite mode: solid high-contrast surface for zero overdraw cost on low-RAM devices.
  */
 fun frostedCardFill(isDark: Boolean, isLiteMode: Boolean, strong: Boolean = false): Color {
@@ -65,15 +66,16 @@ fun frostedCardFill(isDark: Boolean, isLiteMode: Boolean, strong: Boolean = fals
         return if (isDark) DarkSurface else Color.White
     }
     return if (isDark) {
-        if (strong) Color(0xBD0D1B3E) else Color(0xA30A1633)
+        if (strong) Color(0xEE111521) else Color(0xE00D101A)
     } else {
-        if (strong) Color(0xE6FFFFFF) else Color(0xD4FFFFFF)
+        Color.White
     }
 }
 
 /**
- * Thin, subtle white/blue specular border for frosted glass cards.
- * Avoids heavy colorful borders; uses an optional whisper-soft tint only for special states.
+ * Subtle hairline border color:
+ * - Light theme: soft whisper-gray edge so subtle shadows carry separation cleanly.
+ * - Dark theme: thin luminous white/lavender-tinted edge against obsidian glass.
  */
 fun frostedGlassBorder(
     isDark: Boolean,
@@ -85,20 +87,21 @@ fun frostedGlassBorder(
         return if (subjectColor != null) lerp(base, subjectColor, 0.22f) else base
     }
     val glassEdge = if (isDark) {
-        Color(0xFF93C5FD).copy(alpha = 0.20f)
+        Color.White.copy(alpha = 0.14f)
     } else {
-        Color.White.copy(alpha = 0.86f)
+        LightOutlineVariant.copy(alpha = 0.85f)
     }
     return if (subjectColor != null) {
-        lerp(glassEdge, subjectColor.copy(alpha = if (isDark) 0.34f else 0.28f), 0.28f)
+        lerp(glassEdge, subjectColor.copy(alpha = if (isDark) 0.34f else 0.26f), 0.26f)
     } else {
         glassEdge
     }
 }
 
 /**
- * Gradient specular border brush giving glass panels a realistic lit top edge
- * transitioning gently into subtle electric-blue/cyan glass edges.
+ * Gradient border brush:
+ * - Light theme: whisper-soft neutral hairline so solid white cards stay clean and uncluttered.
+ * - Dark theme: subtle lit top edge fading into electric-blue / lavender contour hints.
  */
 fun frostedGlassBorderBrush(
     isDark: Boolean,
@@ -110,26 +113,28 @@ fun frostedGlassBorderBrush(
         return Brush.verticalGradient(listOf(c, c))
     }
     return if (isDark) {
-        val top = Color.White.copy(alpha = 0.24f)
-        val mid = (accentHint ?: GlassElectricBlueSoft).copy(alpha = 0.16f)
-        val bottom = GlassCyan.copy(alpha = 0.11f)
+        val top = Color.White.copy(alpha = 0.22f)
+        val mid = (accentHint ?: GlassLavenderSoft).copy(alpha = 0.14f)
+        val bottom = GlassElectricBlueSoft.copy(alpha = 0.11f)
         Brush.verticalGradient(listOf(top, mid, bottom))
     } else {
-        val top = Color.White.copy(alpha = 0.94f)
-        val mid = (accentHint ?: GlassElectricBlue).copy(alpha = 0.18f)
-        val bottom = Color(0xFF93C5FD).copy(alpha = 0.34f)
-        Brush.verticalGradient(listOf(top, mid, bottom))
+        val edge = if (accentHint != null) {
+            lerp(LightOutlineVariant, accentHint, 0.22f)
+        } else {
+            LightOutlineVariant
+        }
+        Brush.verticalGradient(listOf(edge.copy(alpha = 0.72f), edge.copy(alpha = 0.90f)))
     }
 }
 
 /**
- * Subtle translucent background for inline subject chips/badges.
+ * Subtle tinted background for inline subject chips/badges.
  */
 fun subjectBadgeBg(subjectColor: Color, isDark: Boolean): Color {
     return if (isDark) {
-        subjectColor.copy(alpha = 0.18f)
+        subjectColor.copy(alpha = 0.20f)
     } else {
-        lerp(subjectColor, Color.White, 0.87f)
+        lerp(subjectColor, Color.White, 0.88f)
     }
 }
 
@@ -138,9 +143,9 @@ fun subjectBadgeBg(subjectColor: Color, isDark: Boolean): Color {
  */
 fun subjectBadgeFg(subjectColor: Color, isDark: Boolean): Color {
     return if (isDark) {
-        lerp(subjectColor, Color.White, 0.62f)
+        lerp(subjectColor, Color.White, 0.65f)
     } else {
-        lerp(subjectColor, Color.Black, 0.26f)
+        lerp(subjectColor, Color.Black, 0.34f)
     }
 }
 

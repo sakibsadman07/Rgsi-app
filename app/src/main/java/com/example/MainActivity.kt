@@ -556,7 +556,7 @@ private fun GuestAppShell(
                     if (useRail && !isTeacherMode) {
                         NavigationRail(
                             modifier = Modifier.fillMaxHeight(),
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                            containerColor = if (com.example.ui.theme.LocalAccentGradient.current.isDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.90f) else MaterialTheme.colorScheme.surface
                         ) {
                             navItems.forEach { dest ->
                                 val selected = currentTab == dest.tab
@@ -936,7 +936,7 @@ private fun AuthenticatedAppShell(
                     if (useRail && currentTab != AppTab.ADMIN && !isTeacherMode) {
                         NavigationRail(
                             modifier = Modifier.fillMaxHeight(),
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                            containerColor = if (com.example.ui.theme.LocalAccentGradient.current.isDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.90f) else MaterialTheme.colorScheme.surface
                         ) {
                             navItems.forEach { dest ->
                                 val selected = currentTab == dest.tab

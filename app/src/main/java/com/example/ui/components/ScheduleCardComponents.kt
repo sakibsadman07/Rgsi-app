@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassStatus
@@ -48,6 +47,7 @@ import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.GlassCyan
 import com.example.ui.theme.GlassElectricBlue
 import com.example.ui.theme.GlassElectricBlueSoft
+import com.example.ui.theme.GlassLavenderSoft
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
@@ -60,17 +60,21 @@ import com.example.ui.theme.subjectBadgeFg
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
-/** Shared refined rounded-rectangle corner shape (16.dp) for glass cards. */
+/** Shared refined rounded-rectangle corner shape (16.dp) for cards. */
 val ScheduleCardShape = FrostedCardShape
 
-/** Translucent frosted glass fill tuned to keep the midnight navy / cobalt background subtly visible. */
+/**
+ * Clean card surface fill:
+ * - Light mode: crisp solid white for maximum readability over any wallpaper.
+ * - Dark mode: high-opacity obsidian glass allowing background contours to show subtly.
+ */
 fun scheduleCardSurfaceColor(
     isDark: Boolean,
     isLiteMode: Boolean,
     elevated: Boolean = false
 ): Color = frostedCardFill(isDark = isDark, isLiteMode = isLiteMode, strong = elevated)
 
-/** Thin, subtle white/blue gradient hairline border; live cards get a quiet emerald/cyan hint. */
+/** Thin, understated hairline border; Light Mode relies on subtle soft shadows instead of heavy borders. */
 fun scheduleCardBorder(
     isDark: Boolean,
     isLiteMode: Boolean = false,
@@ -80,31 +84,30 @@ fun scheduleCardBorder(
     if (isLive) {
         val liveBrush = Brush.verticalGradient(
             listOf(
-                if (isDark) StatusLiveFgDark.copy(alpha = 0.50f) else StatusLiveFg.copy(alpha = 0.42f),
-                if (isDark) GlassCyan.copy(alpha = 0.22f) else StatusLiveFg.copy(alpha = 0.20f)
+                if (isDark) StatusLiveFgDark.copy(alpha = 0.55f) else StatusLiveFg.copy(alpha = 0.45f),
+                if (isDark) GlassCyan.copy(alpha = 0.24f) else StatusLiveFg.copy(alpha = 0.22f)
             )
         )
-        return BorderStroke(1.dp, liveBrush)
+        return BorderStroke(if (isDark) 1.dp else 0.9.dp, liveBrush)
     }
     return BorderStroke(
-        width = 0.9.dp,
+        width = if (isDark) 0.9.dp else 0.65.dp,
         brush = frostedGlassBorderBrush(isDark = isDark, isLiteMode = isLiteMode, accentHint = accentHint)
     )
 }
 
 /**
- * Multi-layer frosted glass surface finish drawn behind card content:
- * - Soft vertical frost gradient (subtle top specular catch-light fading into faint blue/cyan bounce)
- * - Crisp top inner specular hairline for beveled glass depth
- * - Optional whisper-thin subject accent line at top edge
+ * Clean card surface finish drawn behind content:
+ * - Light mode: stays pure solid white (zero hazy tint), adding only the whisper-thin top subject accent.
+ * - Dark mode: subtle vertical obsidian glass sheen + top specular hairline or subject accent line.
  */
 fun Modifier.glassPanelFinish(
     isDark: Boolean,
     isLiteMode: Boolean,
     accentLineColor: Color? = null,
-    accentLineHeight: Dp = 2.dp
+    accentLineHeight: Dp = 2.5.dp
 ): Modifier {
-    if (isLiteMode) {
+    if (isLiteMode || !isDark) {
         if (accentLineColor == null) return this
         return drawWithCache {
             val lineSize = Size(size.width, accentLineHeight.toPx())
@@ -115,21 +118,13 @@ fun Modifier.glassPanelFinish(
     }
     return drawWithCache {
         val frostBrush = Brush.verticalGradient(
-            colors = if (isDark) {
-                listOf(
-                    Color.White.copy(alpha = 0.085f),
-                    Color.White.copy(alpha = 0.015f),
-                    GlassElectricBlue.copy(alpha = 0.055f)
-                )
-            } else {
-                listOf(
-                    Color.White.copy(alpha = 0.46f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color(0xFFDBEAFE).copy(alpha = 0.22f)
-                )
-            }
+            colors = listOf(
+                Color.White.copy(alpha = 0.065f),
+                Color.White.copy(alpha = 0.01f),
+                GlassLavenderSoft.copy(alpha = 0.035f)
+            )
         )
-        val topHighlight = Color.White.copy(alpha = if (isDark) 0.16f else 0.72f)
+        val topHighlight = Color.White.copy(alpha = 0.16f)
         val hairlinePx = 0.9.dp.toPx()
         val inset = size.width * 0.04f
         val barSize = Size(size.width, accentLineHeight.toPx())
@@ -149,32 +144,62 @@ fun Modifier.glassPanelFinish(
     }
 }
 
-/** Thin soft drop-depth halo rendered strictly via DrawScope (zero Android elevation clipping artifacts). */
+/**
+ * Soft multi-layer elevation shadow rendered strictly via DrawScope (zero Android clipping artifacts).
+ * Gives solid white Light Mode cards crisp separation against light/gray wallpapers without heavy borders.
+ */
 fun Modifier.subtleGlassDepth(
     isDark: Boolean,
     isLiteMode: Boolean,
     cornerRadius: Dp = 16.dp
 ): Modifier {
     if (isLiteMode) return this
-    val shadowColor = if (isDark) Color(0x36000412) else Color(0x140F2942)
-    return drawWithCache {
-        val cr = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-        val yOffset = 2.dp.toPx()
-        onDrawBehind {
-            drawRoundRect(
-                color = shadowColor,
-                topLeft = Offset(0f, yOffset),
-                size = size,
-                cornerRadius = cr
-            )
+    return if (isDark) {
+        val shadowColor = Color(0x52000000)
+        drawWithCache {
+            val cr = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
+            val yOffset = 2.5.dp.toPx()
+            onDrawBehind {
+                drawRoundRect(
+                    color = shadowColor,
+                    topLeft = Offset(0f, yOffset),
+                    size = size,
+                    cornerRadius = cr
+                )
+            }
+        }
+    } else {
+        val softAmbient = Color(0x0B0F172A)
+        val softDrop = Color(0x140F172A)
+        drawWithCache {
+            val basePx = cornerRadius.toPx()
+            val ambientCr = CornerRadius(basePx + 1.dp.toPx(), basePx + 1.dp.toPx())
+            val dropCr = CornerRadius(basePx, basePx)
+            val ambientPad = 1.dp.toPx()
+            val ambientY = 1.dp.toPx()
+            val dropY = 3.dp.toPx()
+            onDrawBehind {
+                drawRoundRect(
+                    color = softAmbient,
+                    topLeft = Offset(-ambientPad, ambientY),
+                    size = Size(size.width + ambientPad * 2f, size.height + ambientPad),
+                    cornerRadius = ambientCr
+                )
+                drawRoundRect(
+                    color = softDrop,
+                    topLeft = Offset(0f, dropY),
+                    size = size,
+                    cornerRadius = dropCr
+                )
+            }
         }
     }
 }
 
-/** Very subtle horizontal accent line along the top edge of a clipped glass card. */
+/** Very subtle horizontal accent line along the top edge of a clipped card. */
 fun Modifier.topAccentIndicator(
     color: Color,
-    height: Dp = 2.dp
+    height: Dp = 2.5.dp
 ): Modifier = drawWithCache {
     val barSize = Size(size.width, height.toPx())
     onDrawBehind {
@@ -187,8 +212,8 @@ fun Modifier.topAccentIndicator(
 }
 
 /**
- * Unified compact frosted-glass card container shared across Home, Routine, Teacher, Calendar, Exams, and Notices.
- * Uses translucent navy glass, thin white/blue specular border, subtle lighting, and a whisper-soft subject accent.
+ * Unified, proportionate card container shared across Home, Routine, Teacher, Calendar, Exams, and Notices.
+ * Uses crisp solid white + soft shadow in Light Mode, and rich obsidian glass in Dark Mode.
  */
 @Composable
 fun CompactScheduleCardShell(
@@ -199,9 +224,9 @@ fun CompactScheduleCardShell(
     elevated: Boolean = false,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
-    horizontalPadding: Dp = 14.dp,
-    verticalPadding: Dp = 11.dp,
-    verticalSpacing: Dp = 4.dp,
+    horizontalPadding: Dp = 16.dp,
+    verticalPadding: Dp = 13.dp,
+    verticalSpacing: Dp = 6.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val accent = LocalAccentGradient.current
@@ -213,8 +238,8 @@ fun CompactScheduleCardShell(
     }
     val indicatorColor = when {
         accentColor == null -> null
-        isMuted -> accentColor.copy(alpha = 0.28f)
-        else -> accentColor.copy(alpha = if (accent.isDark) 0.72f else 0.65f)
+        isMuted -> accentColor.copy(alpha = 0.32f)
+        else -> accentColor.copy(alpha = if (accent.isDark) 0.78f else 0.76f)
     }
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -248,9 +273,9 @@ fun CompactScheduleCardShell(
                     isDark = accent.isDark,
                     isLiteMode = accent.isLiteMode,
                     accentLineColor = indicatorColor,
-                    accentLineHeight = 2.dp
+                    accentLineHeight = 2.5.dp
                 )
-                .then(if (isMuted) Modifier.alpha(0.74f) else Modifier)
+                .then(if (isMuted) Modifier.alpha(if (accent.isDark) 0.76f else 0.80f) else Modifier)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             content = content
@@ -259,8 +284,8 @@ fun CompactScheduleCardShell(
 }
 
 /**
- * Slightly larger frosted-glass Weekend panel with immediate visual recognition,
- * subtle electric-blue/cyan glow, neat date chip, and clean description.
+ * Slightly larger Weekend panel with immediate visual recognition,
+ * subtle blue/lavender accent, crisp date chip, and clean description.
  */
 @Composable
 fun WeekendGlassCard(
@@ -275,11 +300,11 @@ fun WeekendGlassCard(
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
     val blueAccent = if (isDark) GlassElectricBlueSoft else GlassElectricBlue
-    val cyanAccent = if (isDark) GlassCyan else Color(0xFF0284C7)
+    val secondaryAccent = if (isDark) GlassCyan else Color(0xFF0369A1)
 
     val borderStroke = remember(isDark, isLite) {
         BorderStroke(
-            width = 1.dp,
+            width = if (isDark) 1.dp else 0.75.dp,
             brush = frostedGlassBorderBrush(
                 isDark = isDark,
                 isLiteMode = isLite,
@@ -305,44 +330,38 @@ fun WeekendGlassCard(
                     if (isLite) Modifier else Modifier.drawWithCache {
                         val radialGlow = Brush.radialGradient(
                             colors = listOf(
-                                blueAccent.copy(alpha = if (isDark) 0.16f else 0.10f),
-                                cyanAccent.copy(alpha = if (isDark) 0.05f else 0.03f),
+                                blueAccent.copy(alpha = if (isDark) 0.14f else 0.06f),
+                                secondaryAccent.copy(alpha = if (isDark) 0.05f else 0.02f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * 0.16f, size.height * 0.22f),
                             radius = size.maxDimension * 0.72f
                         )
-                        val frostSheen = Brush.verticalGradient(
-                            colors = if (isDark) {
-                                listOf(
-                                    Color.White.copy(alpha = 0.09f),
+                        val frostSheen = if (isDark) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.06f),
                                     Color.Transparent,
-                                    blueAccent.copy(alpha = 0.07f)
+                                    GlassLavenderSoft.copy(alpha = 0.05f)
                                 )
-                            } else {
-                                listOf(
-                                    Color.White.copy(alpha = 0.55f),
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color(0xFFDBEAFE).copy(alpha = 0.28f)
-                                )
-                            }
-                        )
+                            )
+                        } else null
                         val topBar = Brush.horizontalGradient(
                             listOf(
-                                blueAccent.copy(alpha = if (isDark) 0.75f else 0.65f),
-                                cyanAccent.copy(alpha = if (isDark) 0.55f else 0.45f)
+                                blueAccent.copy(alpha = if (isDark) 0.80f else 0.78f),
+                                secondaryAccent.copy(alpha = if (isDark) 0.60f else 0.56f)
                             )
                         )
-                        val barSize = Size(size.width, 2.5.dp.toPx())
+                        val barSize = Size(size.width, 3.dp.toPx())
                         onDrawBehind {
-                            drawRect(brush = frostSheen)
+                            if (frostSheen != null) drawRect(brush = frostSheen)
                             drawRect(brush = radialGlow)
                             drawRect(brush = topBar, topLeft = Offset.Zero, size = barSize)
                         }
                     }
                 )
-                .padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 18.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -353,7 +372,7 @@ fun WeekendGlassCard(
                     imageVector = Icons.Outlined.Weekend,
                     contentDescription = title,
                     tint = blueAccent,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(25.dp)
                 )
                 Text(
                     text = title,
@@ -366,8 +385,8 @@ fun WeekendGlassCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(blueAccent.copy(alpha = if (isDark) 0.18f else 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .background(blueAccent.copy(alpha = if (isDark) 0.20f else 0.10f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = badgeLabel,
@@ -385,34 +404,34 @@ fun WeekendGlassCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
-                            if (isDark) Color.White.copy(alpha = 0.055f)
-                            else Color(0xFFDBEAFE).copy(alpha = 0.45f)
+                            if (isDark) Color.White.copy(alpha = 0.06f)
+                            else Color(0xFFF1F5F9)
                         )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.CalendarToday,
                         contentDescription = null,
                         tint = blueAccent,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = dateLine,
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (!secondaryLine.isNullOrBlank()) {
                             Text(
                                 text = secondaryLine,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cyanAccent
+                                color = secondaryAccent
                             )
                         }
                     }
@@ -428,7 +447,7 @@ fun WeekendGlassCard(
     }
 }
 
-/** Small, quiet frosted status label for Live / Upcoming / Finished classes. */
+/** Small, clear status label for Live / Upcoming / Finished classes. */
 @Composable
 fun CompactStatusLabel(
     status: ClassStatus,
@@ -438,17 +457,17 @@ fun CompactStatusLabel(
     val isDark = LocalAccentGradient.current.isDark
     val (bg, fg, label) = when (status) {
         ClassStatus.LIVE -> Triple(
-            if (isDark) StatusLiveBgDark.copy(alpha = 0.78f) else StatusLiveBg,
+            if (isDark) StatusLiveBgDark.copy(alpha = 0.85f) else StatusLiveBg,
             if (isDark) StatusLiveFgDark else StatusLiveFg,
             strings.statusLive
         )
         ClassStatus.UPCOMING -> Triple(
-            if (isDark) GlassElectricBlue.copy(alpha = 0.18f) else Color(0xFFDBEAFE),
+            if (isDark) GlassElectricBlue.copy(alpha = 0.22f) else Color(0xFFDBEAFE),
             if (isDark) GlassElectricBlueSoft else Color(0xFF1D4ED8),
             strings.statusUpcoming
         )
         ClassStatus.FINISHED -> Triple(
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.78f),
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.65f else 1f),
             MaterialTheme.colorScheme.onSurfaceVariant,
             strings.statusFinished
         )
@@ -456,18 +475,18 @@ fun CompactStatusLabel(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
             .background(bg)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (status == ClassStatus.LIVE) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(fg)
                 )
@@ -495,9 +514,9 @@ fun CompactExamStatusLabel(
     if (!isLive && !isCompleted) return
     val isDark = LocalAccentGradient.current.isDark
     val bg = if (isLive) {
-        if (isDark) StatusLiveBgDark.copy(alpha = 0.78f) else StatusLiveBg
+        if (isDark) StatusLiveBgDark.copy(alpha = 0.85f) else StatusLiveBg
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.78f)
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.65f else 1f)
     }
     val fg = if (isLive) {
         if (isDark) StatusLiveFgDark else StatusLiveFg
@@ -508,18 +527,18 @@ fun CompactExamStatusLabel(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
             .background(bg)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (isLive) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(fg)
                 )
@@ -528,7 +547,7 @@ fun CompactExamStatusLabel(
                     imageVector = Icons.Outlined.CheckCircle,
                     contentDescription = null,
                     tint = fg,
-                    modifier = Modifier.size(11.dp)
+                    modifier = Modifier.size(13.dp)
                 )
             }
             Text(
@@ -553,7 +572,7 @@ fun CompactCountdownLabel(
 ) {
     val isDark = LocalAccentGradient.current.isDark
     val bg = if (countdown.isLive) {
-        if (isDark) StatusLiveBgDark.copy(alpha = 0.76f) else StatusLiveBg
+        if (isDark) StatusLiveBgDark.copy(alpha = 0.82f) else StatusLiveBg
     } else {
         subjectBadgeBg(subjectColor, isDark)
     }
@@ -571,20 +590,20 @@ fun CompactCountdownLabel(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
             .background(bg)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
             .testTag(if (countdown.isLive) "live_countdown_pill" else "upcoming_countdown_pill")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = fg,
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(13.5.dp)
             )
             Text(
                 text = label,

@@ -425,9 +425,9 @@ fun CalendarScreen(
 
                 CompactScheduleCardShell(
                     accentColor = color,
-                    horizontalPadding = 14.dp,
-                    verticalPadding = 10.dp,
-                    verticalSpacing = 4.dp
+                    horizontalPadding = 16.dp,
+                    verticalPadding = 13.dp,
+                    verticalSpacing = 6.dp
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -464,7 +464,7 @@ fun CalendarScreen(
                                     imageVector = Icons.Outlined.Schedule,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = timeText,

@@ -93,11 +93,14 @@ import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
 import com.example.data.parseHexColor
+import com.example.ui.theme.AppBackgroundConfig
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.GlassCyan
 import com.example.ui.theme.GlassCyanSoft
 import com.example.ui.theme.GlassElectricBlue
 import com.example.ui.theme.GlassElectricBlueSoft
+import com.example.ui.theme.GlassLavenderSoft
+import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
@@ -120,10 +123,10 @@ import com.example.util.LocaleUtils
  * rounded-rectangle frosted glass highlight with zero per-frame allocations.
  */
 fun Modifier.frostedGlassSheen(isDark: Boolean, isLiteMode: Boolean): Modifier {
-    if (isLiteMode) return this
-    val topHighlight = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.34f)
-    val midHighlight = if (isDark) Color.White.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.08f)
-    val bottomTint = if (isDark) Color(0xFF0A1A3E).copy(alpha = 0.10f) else Color(0xFFDCEEFF).copy(alpha = 0.14f)
+    if (isLiteMode || !isDark) return this
+    val topHighlight = Color.White.copy(alpha = 0.08f)
+    val midHighlight = Color.White.copy(alpha = 0.015f)
+    val bottomTint = GlassLavenderSoft.copy(alpha = 0.04f)
     return this.drawWithCache {
         val brush = Brush.linearGradient(
             colors = listOf(topHighlight, midHighlight, bottomTint),
@@ -169,16 +172,14 @@ fun RgsiLogoBadge(
 }
 
 /**
- * Theme-aware visual wallpaper background using the optimized `drawable-nodpi` artwork:
- * - Dark theme: deep midnight navy with layered cobalt corner waves (`bg_dark_waves`).
- * - Light theme: sky-blue geometric vertical capsules & floating rings (`bg_light_geo`).
- * - Merges the atmospheric contrast veil and subtle top-right ambient highlight into a
- *   single cached `drawWithCache` pass on the Image (eliminates extra layout nodes,
- *   cuts full-screen overdraw, and avoids per-frame infinite GPU wakeups during 90Hz+ scroll).
+ * Theme-aware wallpaper container driven solely by [AppBackgroundConfig].
+ * Kept strictly decoupled from card styling so the wallpaper can be replaced or removed
+ * from one place without affecting surface contrast or readability.
  */
 @Composable
 fun RgsiPatternBackground(
     modifier: Modifier = Modifier,
+    backgroundConfig: com.example.ui.theme.AppBackgroundSpec = AppBackgroundConfig.default,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -186,17 +187,10 @@ fun RgsiPatternBackground(
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
     val reduceMotion = accent.reduceMotion
-    val bgDrawableRes = if (isDark) R.drawable.bg_dark_waves else R.drawable.bg_light_geo
-    val veilColor = if (isDark) {
-        Color(0xFF030829).copy(alpha = 0.14f)
-    } else {
-        Color.White.copy(alpha = 0.16f)
-    }
-    val orbColor = if (isDark) {
-        Color(0xFF2563EB).copy(alpha = 0.14f)
-    } else {
-        Color.White.copy(alpha = 0.22f)
-    }
+    val bgDrawableRes = if (isDark) backgroundConfig.darkBackgroundRes else backgroundConfig.lightBackgroundRes
+    val fallbackColor = if (isDark) backgroundConfig.darkFallbackColor else backgroundConfig.lightFallbackColor
+    val veilColor = if (isDark) backgroundConfig.darkVeilColor else backgroundConfig.lightVeilColor
+    val orbColor = if (isDark) backgroundConfig.darkAmbientGlowColor else backgroundConfig.lightAmbientGlowColor
 
     val ambientState = remember { AmbientMotionState() }
     val nestedScrollConn = remember(ambientState) {
@@ -271,20 +265,27 @@ fun RgsiPatternBackground(
             ),
             contentAlignment = contentAlignment
         ) {
-            // Static cached wallpaper + subtle veil (zero per-frame re-decode)
-            Image(
-                painter = painterResource(id = bgDrawableRes),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+            // Solid fallback color + optional swappable wallpaper with contrast veil
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawWithCache {
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(color = veilColor)
-                        }
-                    }
+                    .background(fallbackColor)
             )
+            if (bgDrawableRes != null) {
+                Image(
+                    painter = painterResource(id = bgDrawableRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(color = veilColor)
+                            }
+                        }
+                )
+            }
             // Separate lightweight GPU-composited radial glow layer (transform + opacity only)
             if (!isLite) {
                 Box(
@@ -373,20 +374,20 @@ fun RoutinePeriodCard(
             accentColor = null,
             isMuted = isFinished,
             modifier = modifier.testTag("free_period_card_${entry.id}"),
-            horizontalPadding = 14.dp,
-            verticalPadding = 9.dp,
-            verticalSpacing = 2.dp
+            horizontalPadding = 16.dp,
+            verticalPadding = 12.dp,
+            verticalSpacing = 4.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.FreeBreakfast,
                     contentDescription = strings.freePeriodLabel,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(21.dp)
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -425,9 +426,9 @@ fun RoutinePeriodCard(
         onClick = if (entry.isCombined) ({ expanded = !expanded }) else null,
         onClickLabel = if (entry.isCombined) strings.combinedBreakdown else null,
         modifier = modifier.testTag("routine_card_${entry.id}"),
-        horizontalPadding = 14.dp,
-        verticalPadding = 10.dp,
-        verticalSpacing = 4.dp
+        horizontalPadding = 16.dp,
+        verticalPadding = 13.dp,
+        verticalSpacing = 6.dp
     ) {
         // 1. Subject name (clearest) + compact status label
         Row(
@@ -438,11 +439,11 @@ fun RoutinePeriodCard(
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(subjectColor)
                 )
@@ -458,7 +459,7 @@ fun RoutinePeriodCard(
             if (status != null || entry.isCombined) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (status != null) {
                         CompactStatusLabel(status = status, strings = strings)
@@ -468,7 +469,7 @@ fun RoutinePeriodCard(
                             imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                             contentDescription = strings.combinedBreakdown,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -478,13 +479,13 @@ fun RoutinePeriodCard(
         // 2. Time (easily scannable) + inline live/upcoming countdown
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Schedule,
@@ -494,7 +495,7 @@ fun RoutinePeriodCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = timeRangeText,
@@ -519,19 +520,19 @@ fun RoutinePeriodCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Person,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = teacherLabel,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (accent.isDark) 0.90f else 0.92f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -541,19 +542,19 @@ fun RoutinePeriodCard(
         // 4. Room & period range — clean outline icons at the bottom
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (roomText != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MeetingRoom,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = roomText,
@@ -566,13 +567,13 @@ fun RoutinePeriodCard(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Layers,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = buildString {
@@ -978,53 +979,52 @@ fun FloatingGlassBottomBar(
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
     val blueGlow = if (isDark) GlassElectricBlueSoft else GlassElectricBlue
-    val cyanGlow = if (isDark) GlassCyan else Color(0xFF0284C7)
-    val mutedInactive = if (isDark) Color(0xFF9FB3CE) else Color(0xFF475569)
-    val activeInk = if (isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8)
+    val lavenderGlow = if (isDark) GlassLavenderSoft else GlassElectricBlue
+    val mutedInactive = if (isDark) Color(0xFFB4BED4) else Color(0xFF475569)
+    val activeInk = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
 
     val dockShape = RoundedCornerShape(24.dp)
     val lensShape = RoundedCornerShape(18.dp)
 
     val dockFill = when {
         isLite -> MaterialTheme.colorScheme.surface
-        isDark -> Color(0xC207122B)
-        else -> Color(0xCCF8FBFF)
+        isDark -> Color(0xE00C0F18)
+        else -> Color.White
     }
 
     val outerRimBrush = remember(isDark, isLite) {
         if (isLite) {
             Brush.verticalGradient(
                 listOf(
-                    if (isDark) Color(0xFF213761) else Color(0xFFC5D8EC),
-                    if (isDark) Color(0xFF213761) else Color(0xFFC5D8EC)
+                    if (isDark) Color(0xFF272E44) else LightOutlineVariant,
+                    if (isDark) Color(0xFF272E44) else LightOutlineVariant
                 )
             )
         } else if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    blueGlow.copy(alpha = 0.16f),
-                    cyanGlow.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.24f),
+                    lavenderGlow.copy(alpha = 0.16f),
+                    blueGlow.copy(alpha = 0.12f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    Color(0xFFBFDBFE).copy(alpha = 0.60f),
-                    Color(0xFF93C5FD).copy(alpha = 0.50f)
+                    LightOutlineVariant.copy(alpha = 0.72f),
+                    LightOutlineVariant.copy(alpha = 0.90f)
                 )
             )
         }
     }
 
-    val lensRimBrush = remember(isDark, isLite, blueGlow, cyanGlow) {
+    val lensRimBrush = remember(isDark, isLite, blueGlow, lavenderGlow) {
         if (isLite) {
             Brush.verticalGradient(listOf(blueGlow.copy(alpha = 0.30f), blueGlow.copy(alpha = 0.30f)))
         } else if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    cyanGlow.copy(alpha = 0.42f),
+                    lavenderGlow.copy(alpha = 0.38f),
                     blueGlow.copy(alpha = 0.28f),
                     Color.White.copy(alpha = 0.10f)
                 )
@@ -1032,9 +1032,8 @@ fun FloatingGlassBottomBar(
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    blueGlow.copy(alpha = 0.28f),
-                    blueGlow.copy(alpha = 0.18f)
+                    Color(0xFFBFDBFE),
+                    Color(0xFF93C5FD).copy(alpha = 0.75f)
                 )
             )
         }
@@ -1047,16 +1046,16 @@ fun FloatingGlassBottomBar(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        val haloColor = if (isDark) Color(0x52000412) else Color(0x1A0F2942)
+        val haloColor = if (isDark) Color(0x62000000) else Color(0x1C0F172A)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .height(64.dp)
+                .widthIn(max = 540.dp)
+                .height(68.dp)
                 .then(
                     if (isLite) Modifier else Modifier.drawWithCache {
                         val cr = CornerRadius(24.dp.toPx(), 24.dp.toPx())
-                        val yOff = 3.dp.toPx()
+                        val yOff = 3.5.dp.toPx()
                         onDrawBehind {
                             drawRoundRect(
                                 color = haloColor,
@@ -1071,29 +1070,21 @@ fun FloatingGlassBottomBar(
             shape = dockShape,
             color = dockFill,
             shadowElevation = 0.dp,
-            border = BorderStroke(1.dp, outerRimBrush)
+            border = BorderStroke(if (isDark) 1.dp else 0.75.dp, outerRimBrush)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (isLite) Modifier else Modifier.drawWithCache {
+                        if (isLite || !isDark) Modifier else Modifier.drawWithCache {
                             val glassSheen = Brush.verticalGradient(
-                                colors = if (isDark) {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color.White.copy(alpha = 0.02f),
-                                        blueGlow.copy(alpha = 0.08f)
-                                    )
-                                } else {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.56f),
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color(0xFFDBEAFE).copy(alpha = 0.28f)
-                                    )
-                                }
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.08f),
+                                    Color.White.copy(alpha = 0.01f),
+                                    lavenderGlow.copy(alpha = 0.05f)
+                                )
                             )
-                            val rimLineColor = Color.White.copy(alpha = if (isDark) 0.22f else 0.78f)
+                            val rimLineColor = Color.White.copy(alpha = 0.20f)
                             onDrawBehind {
                                 drawRect(brush = glassSheen)
                                 drawLine(
@@ -1133,9 +1124,9 @@ fun FloatingGlassBottomBar(
                     }
                     val lensBg = if (item.selected) {
                         when {
-                            isLite -> if (isDark) Color(0xFF172C57) else Color(0xFFDBEAFE)
-                            isDark -> GlassElectricBlue.copy(alpha = 0.20f)
-                            else -> Color(0xFFDBEAFE).copy(alpha = 0.72f)
+                            isLite -> if (isDark) Color(0xFF1E293B) else Color(0xFFEFF6FF)
+                            isDark -> GlassElectricBlue.copy(alpha = 0.22f)
+                            else -> Color(0xFFEFF6FF)
                         }
                     } else {
                         Color.Transparent
@@ -1152,28 +1143,20 @@ fun FloatingGlassBottomBar(
                                     Modifier
                                         .background(lensBg, lensShape)
                                         .then(
-                                            if (isLite) Modifier else Modifier.drawWithCache {
+                                            if (isLite || !isDark) Modifier else Modifier.drawWithCache {
                                                 val activeGlow = Brush.radialGradient(
-                                                    colors = if (isDark) {
-                                                        listOf(
-                                                            blueGlow.copy(alpha = 0.30f),
-                                                            cyanGlow.copy(alpha = 0.08f),
-                                                            Color.Transparent
-                                                        )
-                                                    } else {
-                                                        listOf(
-                                                            Color.White.copy(alpha = 0.65f),
-                                                            blueGlow.copy(alpha = 0.14f),
-                                                            Color.Transparent
-                                                        )
-                                                    },
+                                                    colors = listOf(
+                                                        blueGlow.copy(alpha = 0.30f),
+                                                        lavenderGlow.copy(alpha = 0.10f),
+                                                        Color.Transparent
+                                                    ),
                                                     center = Offset(size.width / 2f, size.height * 0.28f),
                                                     radius = size.maxDimension * 0.85f
                                                 )
                                                 onDrawBehind { drawRect(brush = activeGlow) }
                                             }
                                         )
-                                        .border(0.9.dp, lensRimBrush, lensShape)
+                                        .border(0.85.dp, lensRimBrush, lensShape)
                                 } else Modifier
                             )
                             .clickable(
@@ -1194,13 +1177,13 @@ fun FloatingGlassBottomBar(
                                 contentDescription = item.label,
                                 tint = contentColor,
                                 modifier = Modifier
-                                    .size(21.dp)
+                                    .size(23.dp)
                                     .graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
                                     }
                             )
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelSmall,
@@ -1240,36 +1223,35 @@ fun FloatingGlassTopBar(
     val isLite = accent.isLiteMode
     val barShape = RoundedCornerShape(22.dp)
     val blueGlow = if (isDark) GlassElectricBlueSoft else GlassElectricBlue
-    val cyanGlow = if (isDark) GlassCyanSoft else GlassCyan
+    val lavenderGlow = if (isDark) GlassLavenderSoft else GlassElectricBlue
 
     val barFill = when {
         isLite -> MaterialTheme.colorScheme.surface
-        isDark -> Color(0xB807122B)
-        else -> Color(0xCCF8FBFF)
+        isDark -> Color(0xE00C0F18)
+        else -> Color.White
     }
 
-    val outerRimBrush = remember(isDark, isLite, blueGlow, cyanGlow) {
+    val outerRimBrush = remember(isDark, isLite, blueGlow, lavenderGlow) {
         if (isLite) {
             Brush.verticalGradient(
                 listOf(
-                    if (isDark) Color(0xFF233863) else Color(0xFFCBD5E1),
-                    if (isDark) Color(0xFF1A2D52) else Color(0xFFCBD5E1)
+                    if (isDark) Color(0xFF272E44) else LightOutlineVariant,
+                    if (isDark) Color(0xFF272E44) else LightOutlineVariant
                 )
             )
         } else if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    blueGlow.copy(alpha = 0.16f),
-                    cyanGlow.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.24f),
+                    lavenderGlow.copy(alpha = 0.16f),
+                    blueGlow.copy(alpha = 0.12f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    Color(0xFFBFDBFE).copy(alpha = 0.60f),
-                    Color(0xFF93C5FD).copy(alpha = 0.50f)
+                    LightOutlineVariant.copy(alpha = 0.72f),
+                    LightOutlineVariant.copy(alpha = 0.90f)
                 )
             )
         }
@@ -1278,12 +1260,12 @@ fun FloatingGlassTopBar(
     val pillFill = when {
         isLite -> MaterialTheme.colorScheme.surfaceVariant
         isDark -> Color.White.copy(alpha = 0.10f)
-        else -> Color.White.copy(alpha = 0.68f)
+        else -> Color(0xFFF1F5F9)
     }
     val pillBorder = when {
         isLite -> Color.Transparent
-        isDark -> blueGlow.copy(alpha = 0.28f)
-        else -> Color(0xFFBFDBFE).copy(alpha = 0.85f)
+        isDark -> lavenderGlow.copy(alpha = 0.26f)
+        else -> Color(0xFFCBD5E1)
     }
 
     Box(
@@ -1293,16 +1275,16 @@ fun FloatingGlassTopBar(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        val haloColor = if (isDark) Color(0x48000412) else Color(0x180F2942)
+        val haloColor = if (isDark) Color(0x5C000000) else Color(0x180F172A)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
-                .height(60.dp)
+                .height(64.dp)
                 .then(
                     if (isLite) Modifier else Modifier.drawWithCache {
                         val cr = CornerRadius(22.dp.toPx(), 22.dp.toPx())
-                        val yOff = 2.5.dp.toPx()
+                        val yOff = 3.dp.toPx()
                         onDrawBehind {
                             drawRoundRect(
                                 color = haloColor,
@@ -1318,29 +1300,21 @@ fun FloatingGlassTopBar(
             color = barFill,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 0.dp,
-            border = BorderStroke(1.dp, outerRimBrush)
+            border = BorderStroke(if (isDark) 1.dp else 0.75.dp, outerRimBrush)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (isLite) Modifier else Modifier.drawWithCache {
+                        if (isLite || !isDark) Modifier else Modifier.drawWithCache {
                             val glassSheen = Brush.verticalGradient(
-                                colors = if (isDark) {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color.White.copy(alpha = 0.02f),
-                                        blueGlow.copy(alpha = 0.08f)
-                                    )
-                                } else {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.56f),
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color(0xFFDBEAFE).copy(alpha = 0.28f)
-                                    )
-                                }
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.08f),
+                                    Color.White.copy(alpha = 0.01f),
+                                    lavenderGlow.copy(alpha = 0.05f)
+                                )
                             )
-                            val rimLineColor = Color.White.copy(alpha = if (isDark) 0.22f else 0.78f)
+                            val rimLineColor = Color.White.copy(alpha = 0.20f)
                             onDrawBehind {
                                 drawRect(brush = glassSheen)
                                 drawLine(
@@ -1374,7 +1348,7 @@ fun FloatingGlassTopBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RgsiLogoBadge(
-                        size = 34.dp,
+                        size = 36.dp,
                         contentDescription = logoContentDescription
                     )
                     Column(horizontalAlignment = Alignment.Start) {
@@ -1437,7 +1411,7 @@ fun FloatingGlassTopBar(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = settingsContentDescription,
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
