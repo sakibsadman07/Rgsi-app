@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,15 +73,14 @@ import com.example.data.TeacherEntry
 import com.example.data.UiState
 import com.example.data.mergeLpgRoutineEntries
 import com.example.ui.components.AdminReviewNeededPill
-import com.example.ui.components.ClassCountdownPill
+import com.example.ui.components.CompactCountdownLabel
+import com.example.ui.components.CompactScheduleCardShell
+import com.example.ui.components.CompactStatusLabel
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
-import com.example.ui.components.MetaIconText
-import com.example.ui.components.StatusBadge
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherPickerDialog
 import com.example.ui.components.frostedGlassSheen
-import com.example.ui.components.pressScaleFeedback
 import com.example.ui.components.subtleCardEntrance
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
@@ -87,8 +88,6 @@ import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
-import com.example.ui.theme.subjectBadgeBg
-import com.example.ui.theme.subjectBadgeFg
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 import java.util.Calendar
@@ -163,7 +162,7 @@ fun TeacherScheduleScreen(
             .fillMaxSize()
             .testTag("teacher_schedule_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Teacher profile header + quick switch actions
         item(key = "teacher_header", contentType = "teacher_header") {
@@ -693,6 +692,7 @@ private fun WeekdayHeaderPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TeacherClassCard(
     merged: MergedRoutineClass,
@@ -737,6 +737,13 @@ private fun TeacherClassCard(
         merged.expandedDepartmentNames(departmentNameById)
     }
     val semesterDisplay = entry.semester.trim().ifEmpty { strings.infoNotAdded }
+    val secondaryMeta = remember(roomDisplay, periodText, durationText, showWeekdayBadge, weekdayText) {
+        buildList {
+            if (showWeekdayBadge) add(weekdayText)
+            add(roomDisplay)
+            add("$periodText ($durationText)")
+        }.joinToString("  •  ")
+    }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
         if (nowMillis != null && status != null && status != ClassStatus.FINISHED) {
@@ -745,349 +752,260 @@ private fun TeacherClassCard(
     }
 
     val isLive = status == ClassStatus.LIVE
-    val borderColor = if (isLive) {
-        if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.85f) else StatusLiveFg.copy(alpha = 0.75f)
-    } else {
-        frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
-    }
-    val badgeBg = remember(subjectColor, accent.isDark) { subjectBadgeBg(subjectColor, accent.isDark) }
-    val badgeFg = remember(subjectColor, accent.isDark) { subjectBadgeFg(subjectColor, accent.isDark) }
+    val isFinished = status == ClassStatus.FINISHED
     val hasExpandableDetails = merged.isLpgCombined || !entry.note.isNullOrBlank() || entry.subjectCode.isNotBlank() || semesterDisplay.isNotBlank()
 
-    val cardInteraction = remember { MutableInteractionSource() }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (hasExpandableDetails) {
-                    Modifier.pressScaleFeedback(cardInteraction, accent.reduceMotion, pressedScale = 0.982f)
-                } else Modifier
-            )
-            .clip(FrostedCardShape)
-            .clickable(
-                enabled = hasExpandableDetails,
-                interactionSource = cardInteraction,
-                indication = androidx.compose.material3.ripple(),
-                onClickLabel = strings.lpgTapForDetails
-            ) { expanded = !expanded }
-            .testTag("teacher_class_card_${merged.key}"),
-        shape = FrostedCardShape,
-        color = frostedCardFill(accent.isDark, accent.isLiteMode),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 0.dp,
-        border = BorderStroke(if (isLive) 1.6.dp else 1.1.dp, borderColor)
+    CompactScheduleCardShell(
+        accentColor = subjectColor,
+        isLive = isLive,
+        isMuted = isFinished,
+        onClick = if (hasExpandableDetails) ({ expanded = !expanded }) else null,
+        onClickLabel = if (hasExpandableDetails) strings.lpgTapForDetails else null,
+        modifier = Modifier.testTag("teacher_class_card_${merged.key}"),
+        horizontalPadding = 14.dp,
+        verticalPadding = 10.dp,
+        verticalSpacing = 4.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .drawWithCache {
-                    val stripeSize = Size(6.dp.toPx(), size.height)
-                    onDrawBehind {
-                        drawRect(color = subjectColor, topLeft = Offset.Zero, size = stripeSize)
-                    }
-                }
-                .padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // 1. Subject name (clearest) + compact status label + expand chevron
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // PRIORITY 1: Class time — largest & clearest element on the card
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = if (isLive) {
-                            if (accent.isDark) StatusLiveFgDark else StatusLiveFg
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = timeRangeText,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (showWeekdayBadge) {
-                        Text(
-                            text = weekdayText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                    if (status != null) {
-                        StatusBadge(status = status, strings = strings)
-                    }
-                }
-            }
-
-            if (countdown != null) {
-                ClassCountdownPill(
-                    countdown = countdown,
-                    subjectColor = subjectColor,
-                    strings = strings
-                )
-            }
-
-            // PRIORITY 2: Subject name — large & easy to scan
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(subjectColor)
                 )
                 Text(
                     text = entry.subject.ifBlank { strings.infoNotAdded },
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            // PRIORITY 3: Department label — prominent badge ("LPG" ONLY for 3-dept combined classes)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (merged.isLpgCombined) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        badgeBg
-                    },
-                    border = BorderStroke(
-                        width = if (merged.isLpgCombined) 1.dp else 0.8.dp,
-                        color = if (merged.isLpgCombined) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                        } else {
-                            subjectColor.copy(alpha = if (accent.isDark) 0.45f else 0.30f)
-                        }
-                    ),
-                    modifier = Modifier.testTag("teacher_class_dept_${merged.key}")
+            if (status != null || hasExpandableDetails) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.School,
-                            contentDescription = null,
-                            tint = if (merged.isLpgCombined) MaterialTheme.colorScheme.primary else badgeFg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = departmentLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (merged.isLpgCombined) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                badgeFg
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (status != null) {
+                        CompactStatusLabel(status = status, strings = strings)
                     }
-                }
-
-                if (hasExpandableDetails) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (merged.isLpgCombined && !expanded) {
-                            Text(
-                                text = strings.lpgTapForDetails,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    if (hasExpandableDetails) {
                         Icon(
                             imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                             contentDescription = strings.lpgTapForDetails,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
+        }
 
-            // PRIORITY 4: Room & period range — smaller secondary text
+        // 2. Time (easily scannable) + inline live/upcoming countdown
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                MetaIconText(
-                    icon = Icons.Outlined.MeetingRoom,
-                    text = roomDisplay,
-                    modifier = Modifier.weight(1f, fill = false)
+                Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = if (isLive) {
+                        if (accent.isDark) StatusLiveFgDark else StatusLiveFg
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "•  $periodText ($durationText)",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = timeRangeText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+            }
+            if (countdown != null) {
+                CompactCountdownLabel(
+                    countdown = countdown,
+                    subjectColor = subjectColor,
+                    strings = strings,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+            }
+        }
+
+        // 3. Department label (clean inline text, subtle primary highlight for combined LPG)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("teacher_class_dept_${merged.key}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.School,
+                contentDescription = null,
+                tint = if (merged.isLpgCombined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = departmentLabel,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (merged.isLpgCombined) FontWeight.Bold else FontWeight.Medium,
+                color = if (merged.isLpgCombined) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (merged.isLpgCombined && !expanded) {
+                Text(
+                    text = "•  ${strings.lpgTapForDetails}",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
 
-            if (needsAdminReview) {
-                AdminReviewNeededPill(label = strings.adminReviewNeededBadge)
+        // 4. Room, period range, duration (and weekday in full-week view)
+        Text(
+            text = secondaryMeta,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (!entry.note.isNullOrBlank() && !expanded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.StickyNote2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = entry.note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+        }
 
-            // Expanded details: full LPG department names + semester + subject code + note
+        if (needsAdminReview) {
+            AdminReviewNeededPill(label = strings.adminReviewNeededBadge)
+        }
+
+        // Expanded details: full LPG department names + semester + subject code + note
+        if (hasExpandableDetails) {
             if (accent.reduceMotion) {
                 if (expanded) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.45f else 0.58f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (merged.isLpgCombined) {
-                                Text(
-                                    text = expandedDeptFullNames,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = semesterDisplay,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (entry.subjectCode.isNotBlank()) {
-                                    Text(
-                                        text = "• ${LocaleUtils.localizeDigits(entry.subjectCode, strings.lang)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (!entry.note.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.StickyNote2,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = entry.note,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TeacherClassDetailsBlock(
+                        isLpgCombined = merged.isLpgCombined,
+                        expandedDeptFullNames = expandedDeptFullNames,
+                        semesterDisplay = semesterDisplay,
+                        subjectCode = entry.subjectCode,
+                        note = entry.note,
+                        lang = strings.lang
+                    )
                 }
             } else {
                 AnimatedVisibility(visible = expanded) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.45f else 0.58f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (merged.isLpgCombined) {
-                            Text(
-                                text = expandedDeptFullNames,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = semesterDisplay,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (entry.subjectCode.isNotBlank()) {
-                                Text(
-                                    text = "• ${LocaleUtils.localizeDigits(entry.subjectCode, strings.lang)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        if (!entry.note.isNullOrBlank()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.StickyNote2,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = entry.note,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    TeacherClassDetailsBlock(
+                        isLpgCombined = merged.isLpgCombined,
+                        expandedDeptFullNames = expandedDeptFullNames,
+                        semesterDisplay = semesterDisplay,
+                        subjectCode = entry.subjectCode,
+                        note = entry.note,
+                        lang = strings.lang
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TeacherClassDetailsBlock(
+    isLpgCombined: Boolean,
+    expandedDeptFullNames: String,
+    semesterDisplay: String,
+    subjectCode: String,
+    note: String?,
+    lang: AppLanguage
+) {
+    val accent = LocalAccentGradient.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 3.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.42f else 0.56f))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (isLpgCombined) {
+            Text(
+                text = expandedDeptFullNames,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        val lineText = buildList {
+            if (semesterDisplay.isNotBlank()) add(semesterDisplay)
+            if (subjectCode.isNotBlank()) add(LocaleUtils.localizeDigits(subjectCode, lang))
+        }.joinToString("  •  ")
+        if (lineText.isNotBlank()) {
+            Text(
+                text = lineText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (!note.isNullOrBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.StickyNote2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

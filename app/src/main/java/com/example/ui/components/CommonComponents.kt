@@ -310,6 +310,7 @@ fun RgsiPatternBackground(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoutinePeriodCard(
     entry: RoutineEntry,
@@ -337,12 +338,27 @@ fun RoutinePeriodCard(
         LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang)
     }
     val roomText = remember(entry.room, strings.room, strings.lang) {
-        if (entry.room.isNotBlank()) "${strings.room}: ${LocaleUtils.localizeDigits(entry.room, strings.lang)}" else null
+        val clean = entry.room.trim()
+        if (clean.isNotEmpty() && clean != "—") {
+            "${strings.room}: ${LocaleUtils.localizeDigits(clean, strings.lang)}"
+        } else null
     }
     val teacherLabel = remember(entry.teacher, entry.teacherCode) {
         if (entry.teacher.isNotBlank()) {
             if (entry.teacherCode.isNotBlank()) "${entry.teacher} (${entry.teacherCode})" else entry.teacher
         } else null
+    }
+    val subjectCodeText = remember(entry.subjectCode, strings.lang) {
+        entry.subjectCode.trim().takeIf { it.isNotEmpty() }?.let {
+            LocaleUtils.localizeDigits(it, strings.lang)
+        }
+    }
+    val secondaryMeta = remember(roomText, periodText, durationText, subjectCodeText) {
+        buildList {
+            if (roomText != null) add(roomText)
+            add("$periodText ($durationText)")
+            if (subjectCodeText != null) add(subjectCodeText)
+        }.joinToString("  •  ")
     }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
@@ -352,75 +368,58 @@ fun RoutinePeriodCard(
             null
         }
     }
-
-    val cardFill = frostedCardFill(accent.isDark, accent.isLiteMode)
+    val isFinished = status == ClassStatus.FINISHED
 
     if (entry.freePeriod) {
-        val freeBorderColor = frostedGlassBorder(accent.isDark, accent.isLiteMode)
-        val freeBorder = remember(freeBorderColor) { BorderStroke(1.dp, freeBorderColor) }
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("free_period_card_${entry.id}"),
-            shape = FrostedCardShape,
-            color = cardFill,
-            border = freeBorder
+        CompactScheduleCardShell(
+            accentColor = null,
+            isMuted = isFinished,
+            modifier = modifier.testTag("free_period_card_${entry.id}"),
+            horizontalPadding = 14.dp,
+            verticalPadding = 9.dp,
+            verticalSpacing = 2.dp
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.FreeBreakfast,
                         contentDescription = strings.freePeriodLabel,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = periodText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "• $timeRangeText",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
                     Text(
                         text = strings.freePeriodLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = strings.freePeriodDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        text = "$timeRangeText  •  $periodText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (status != null) {
-                    StatusBadge(status = status, strings = strings)
+                    CompactStatusLabel(status = status, strings = strings)
                 }
             }
         }
@@ -428,229 +427,168 @@ fun RoutinePeriodCard(
     }
 
     val isLive = status == ClassStatus.LIVE
-    val borderColor = if (isLive) {
-        if (accent.isDark) StatusLiveFgDark.copy(alpha = 0.82f) else StatusLiveFg.copy(alpha = 0.72f)
-    } else {
-        frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
-    }
-    val cardBorder = remember(isLive, borderColor) {
-        BorderStroke(if (isLive) 1.5.dp else 1.1.dp, borderColor)
-    }
-    val badgeBg = remember(subjectColor, accent.isDark) { subjectBadgeBg(subjectColor, accent.isDark) }
-    val badgeFg = remember(subjectColor, accent.isDark) { subjectBadgeFg(subjectColor, accent.isDark) }
-    val badgeBorder = remember(subjectColor, accent.isDark) {
-        BorderStroke(0.6.dp, subjectColor.copy(alpha = if (accent.isDark) 0.4f else 0.25f))
-    }
 
-    val cardInteraction = remember { MutableInteractionSource() }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (entry.isCombined) {
-                    Modifier
-                        .pressScaleFeedback(cardInteraction, accent.reduceMotion, pressedScale = 0.982f)
-                        .clickable(
-                            interactionSource = cardInteraction,
-                            indication = androidx.compose.material3.ripple()
-                        ) { expanded = !expanded }
-                } else Modifier
-            )
-            .testTag("routine_card_${entry.id}"),
-        shape = FrostedCardShape,
-        color = cardFill,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 0.dp,
-        border = cardBorder
+    CompactScheduleCardShell(
+        accentColor = subjectColor,
+        isLive = isLive,
+        isMuted = isFinished,
+        onClick = if (entry.isCombined) ({ expanded = !expanded }) else null,
+        onClickLabel = if (entry.isCombined) strings.combinedBreakdown else null,
+        modifier = modifier.testTag("routine_card_${entry.id}"),
+        horizontalPadding = 14.dp,
+        verticalPadding = 10.dp,
+        verticalSpacing = 4.dp
     ) {
-        // Cached frosted glass specular sheen + 6.dp left subject-color accent stripe
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .drawWithCache {
-                    val stripeSize = Size(6.dp.toPx(), size.height)
-                    onDrawBehind {
-                        drawRect(
-                            color = subjectColor,
-                            topLeft = Offset.Zero,
-                            size = stripeSize
-                        )
-                    }
-                }
-                .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        // 1. Subject name (clearest) + compact status label
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Single-pass top metadata row: period badge + duration + status chip
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = badgeBg,
-                        border = badgeBorder
-                    ) {
-                        Text(
-                            text = periodText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeFg,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = durationText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (status != null || entry.isCombined) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (status != null) {
-                            StatusBadge(status = status, strings = strings)
-                        }
-                        if (entry.isCombined) {
-                            Icon(
-                                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                contentDescription = strings.combinedBreakdown,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Subject title with small subject-color highlight dot
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(subjectColor)
                 )
                 Text(
                     text = entry.subject,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (entry.subjectCode.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (accent.isDark) 0.55f else 0.72f)
-                    ) {
-                        Text(
-                            text = LocaleUtils.localizeDigits(entry.subjectCode, strings.lang),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            }
+            if (status != null || entry.isCombined) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (status != null) {
+                        CompactStatusLabel(status = status, strings = strings)
+                    }
+                    if (entry.isCombined) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = strings.combinedBreakdown,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
+        }
 
-            // Live / Upcoming local-time countdown pill (hidden when Finished)
-            if (countdown != null) {
-                ClassCountdownPill(
-                    countdown = countdown,
-                    subjectColor = subjectColor,
-                    strings = strings
+        // 2. Time (easily scannable) + inline live/upcoming countdown
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = if (isLive) {
+                        if (accent.isDark) StatusLiveFgDark else StatusLiveFg
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = timeRangeText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
                 )
             }
+            if (countdown != null) {
+                CompactCountdownLabel(
+                    countdown = countdown,
+                    subjectColor = subjectColor,
+                    strings = strings,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+            }
+        }
 
-            // Single-pass Time + Room row
+        // 3. Teacher name
+        if (teacherLabel != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                MetaIconText(
-                    icon = Icons.Outlined.Schedule,
-                    text = timeRangeText
+                Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
                 )
-                if (roomText != null) {
-                    MetaIconText(
-                        icon = Icons.Outlined.MeetingRoom,
-                        text = roomText,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
+                Text(
+                    text = teacherLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+        }
 
-            // Single-pass Teacher + Note row
-            if (teacherLabel != null || !entry.note.isNullOrBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (teacherLabel != null) {
-                        MetaIconText(
-                            icon = Icons.Outlined.Person,
-                            text = teacherLabel,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
-                    if (!entry.note.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.StickyNote2,
-                                    contentDescription = strings.note,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = entry.note,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
+        // 4. Room, period range, duration & code — quiet secondary line
+        Text(
+            text = secondaryMeta,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        // Optional note line (subtle secondary text)
+        if (!entry.note.isNullOrBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.StickyNote2,
+                    contentDescription = strings.note,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = entry.note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+        }
 
-            // Combined 45-min slot breakdown
-            if (entry.isCombined && subSlots.isNotEmpty()) {
-                if (accent.reduceMotion) {
-                    if (expanded) {
-                        SubPeriodBreakdownChips(subSlots, subjectColor, strings)
-                    }
-                } else {
-                    AnimatedVisibility(visible = expanded) {
-                        SubPeriodBreakdownChips(subSlots, subjectColor, strings)
-                    }
+        // Combined 45-min slot breakdown
+        if (entry.isCombined && subSlots.isNotEmpty()) {
+            if (accent.reduceMotion) {
+                if (expanded) {
+                    SubPeriodBreakdownChips(subSlots, strings)
+                }
+            } else {
+                AnimatedVisibility(visible = expanded) {
+                    SubPeriodBreakdownChips(subSlots, strings)
                 }
             }
         }
@@ -661,14 +599,13 @@ fun RoutinePeriodCard(
 @Composable
 private fun SubPeriodBreakdownChips(
     subSlots: List<Triple<Int, String, String>>,
-    subjectColor: Color,
     strings: AppStrings
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = strings.combinedBreakdown,
@@ -677,19 +614,20 @@ private fun SubPeriodBreakdownChips(
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             subSlots.forEach { (period, start, end) ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    border = BorderStroke(0.5.dp, subjectColor.copy(alpha = 0.35f))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "P${LocaleUtils.num(period, strings.lang)} • ${LocaleUtils.formatTimeRange(start, end, strings.lang)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                        maxLines = 1
                     )
                 }
             }

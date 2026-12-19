@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
@@ -89,7 +90,9 @@ import com.example.data.UiState
 import com.example.notifications.ClassReminderReceiver
 import com.example.notifications.ReminderScheduleResult
 import com.example.notifications.ReminderStatus
-import com.example.ui.components.ClassCountdownPill
+import com.example.ui.components.CompactCountdownLabel
+import com.example.ui.components.CompactScheduleCardShell
+import com.example.ui.components.CompactStatusLabel
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RgsiLogoBadge
@@ -100,11 +103,12 @@ import com.example.ui.components.TeacherViewBanner
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
+import com.example.ui.theme.StatusLiveFg
+import com.example.ui.theme.StatusLiveFgDark
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
-import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.AppUpdateChecker
 import com.example.util.AppUpdateInfo
@@ -157,7 +161,7 @@ fun HomeScreen(
             .fillMaxSize()
             .testTag("home_screen_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Hero Date, Logo & Institute Banner (always shows TODAY's current date)
         item(key = "hero", contentType = "hero") {
@@ -545,58 +549,69 @@ fun HomeScreen(
                 item(key = "next_exam_preview") {
                     val cd = LocaleUtils.computeExamCountdown(upcomingExam, nowMillis)
                     val color = DefaultScheduleData.resolveSubjectColor(upcomingExam.subject, upcomingExam.subjectColorHex)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenExams() }
-                            .testTag("home_next_exam_card"),
-                        shape = FrostedCardShape,
-                        color = frostedCardFill(accent.isDark, accent.isLiteMode),
-                        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, color))
+                    CompactScheduleCardShell(
+                        accentColor = color,
+                        isLive = cd.isLive,
+                        onClick = onOpenExams,
+                        modifier = Modifier.testTag("home_next_exam_card"),
+                        horizontalPadding = 14.dp,
+                        verticalPadding = 10.dp,
+                        verticalSpacing = 4.dp
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                                .padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(11.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(color.copy(alpha = 0.14f)),
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(subjectBadgeBg(color, accent.isDark)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.School,
                                     contentDescription = strings.upcomingExamSpotlight,
-                                    tint = color,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = subjectBadgeFg(color, accent.isDark),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
                                     text = strings.upcomingExamSpotlight,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                                 Text(
-                                    text = "${upcomingExam.subject} (${LocaleUtils.localizeDigits(upcomingExam.subjectCode, strings.lang)})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = upcomingExam.subject,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = LocaleUtils.formatIsoDate(upcomingExam.dateIso, strings.lang, includeDay = true),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "${LocaleUtils.formatIsoDate(upcomingExam.dateIso, strings.lang, includeDay = true)}  •  ${LocaleUtils.localizeDigits(upcomingExam.subjectCode, strings.lang)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.primaryContainer.copy(
+                                            alpha = if (accent.isDark) 0.78f else 0.90f
+                                        )
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 val badgeText = if (cd.isLive) {
                                     strings.statusInProgress
@@ -608,7 +623,8 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -1168,149 +1184,156 @@ private fun SpotlightClassCard(
     headerOverride: String? = null
 ) {
     val accent = LocalAccentGradient.current
-    val subjectColor = DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
-    val badgeBg = subjectBadgeBg(subjectColor, accent.isDark)
-    val badgeFg = subjectBadgeFg(subjectColor, accent.isDark)
+    val subjectColor = remember(entry.subject, entry.subjectColorHex) {
+        DefaultScheduleData.resolveSubjectColor(entry.subject, entry.subjectColorHex)
+    }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket) {
         if (nowMillis != null && !entry.freePeriod) {
             LocaleUtils.computeClassCountdown(entry, nowMillis)
         } else null
     }
+    val periodText = remember(entry.startPeriod, entry.endPeriod, strings.lang) {
+        LocaleUtils.periodLabel(entry, strings.lang)
+    }
+    val roomText = remember(entry.room, strings.room, strings.lang) {
+        val clean = entry.room.trim()
+        if (clean.isNotEmpty() && clean != "—") {
+            "${strings.room}: ${LocaleUtils.localizeDigits(clean, strings.lang)}"
+        } else null
+    }
+    val secondaryMeta = remember(roomText, periodText) {
+        buildList {
+            if (roomText != null) add(roomText)
+            add(periodText)
+        }.joinToString("  •  ")
+    }
+    val teacherText = remember(entry.teacher, entry.teacherCode) {
+        if (entry.teacher.isNotBlank()) {
+            if (entry.teacherCode.isNotBlank()) "${entry.teacher} (${entry.teacherCode})" else entry.teacher
+        } else null
+    }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_spotlight_card"),
-        shape = FrostedCardShape,
-        color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 0.dp,
-        border = BorderStroke(
-            1.25.dp,
-            frostedGlassBorder(accent.isDark, accent.isLiteMode, subjectColor)
-        )
+    CompactScheduleCardShell(
+        accentColor = subjectColor,
+        isLive = isLive,
+        elevated = true,
+        modifier = Modifier.testTag("home_spotlight_card"),
+        horizontalPadding = 14.dp,
+        verticalPadding = 11.dp,
+        verticalSpacing = 4.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .drawWithCache {
-                    val stripeSize = Size(6.dp.toPx(), size.height)
-                    onDrawBehind {
-                        drawRect(
-                            color = subjectColor,
-                            topLeft = Offset.Zero,
-                            size = stripeSize
-                        )
-                    }
-                }
-                .padding(start = 22.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // Subtle header eyebrow + compact status
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.EventAvailable,
-                            contentDescription = null,
-                            tint = badgeFg,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = headerOverride ?: if (isLive) strings.currentClass else strings.nextClass,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = badgeFg
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = badgeBg
-                    ) {
-                        Text(
-                            text = LocaleUtils.periodLabel(entry, strings.lang),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeFg,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = entry.subject,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(subjectColor)
                 )
-                if (countdown != null) {
-                    ClassCountdownPill(
-                        countdown = countdown,
-                        subjectColor = subjectColor,
-                        strings = strings
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Schedule,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    if (entry.room.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.MeetingRoom,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "${strings.room}: ${LocaleUtils.localizeDigits(entry.room, strings.lang)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-                if (entry.teacher.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        val teacherText = if (entry.teacherCode.isNotBlank()) {
-                            "${entry.teacher} (${entry.teacherCode})"
-                        } else entry.teacher
-                        Text(
-                            text = teacherText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Text(
+                    text = headerOverride ?: if (isLive) strings.currentClass else strings.nextClass,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            CompactStatusLabel(
+                status = if (isLive) ClassStatus.LIVE else ClassStatus.UPCOMING,
+                strings = strings
+            )
         }
+
+        // 1. Subject name (clearest)
+        Text(
+            text = entry.subject,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        // 2. Time + inline countdown
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = if (isLive) {
+                        if (accent.isDark) StatusLiveFgDark else StatusLiveFg
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = LocaleUtils.formatTimeRange(entry.startTime, entry.endTime, strings.lang),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+            }
+            if (countdown != null) {
+                CompactCountdownLabel(
+                    countdown = countdown,
+                    subjectColor = subjectColor,
+                    strings = strings,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+            }
+        }
+
+        // 3. Teacher
+        if (teacherText != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = teacherText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // 4. Room & period range
+        Text(
+            text = secondaryMeta,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

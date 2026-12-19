@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.Icon
@@ -43,12 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
 import com.example.data.DefaultScheduleData
@@ -57,6 +57,7 @@ import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
 import com.example.data.UiState
+import com.example.ui.components.CompactScheduleCardShell
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
@@ -69,7 +70,6 @@ import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
-import com.example.ui.theme.subjectCardBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 import java.util.Calendar
@@ -152,7 +152,7 @@ fun CalendarScreen(
             .fillMaxSize()
             .testTag("calendar_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (selectedTeacher != null) {
             item(key = "teacher_view_banner") {
@@ -396,35 +396,38 @@ fun CalendarScreen(
             items(selectedExams, key = { "cal_exam_${it.id}" }, contentType = { "cal_exam_card" }) { exam ->
                 val accent = LocalAccentGradient.current
                 val isDark = accent.isDark
-                val color = DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = FrostedCardShape,
-                    color = frostedCardFill(isDark, accent.isLiteMode),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.1.dp, frostedGlassBorder(isDark, accent.isLiteMode, color))
+                val color = remember(exam.subject, exam.subjectColorHex) {
+                    DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
+                }
+                val timeText = remember(exam.startTime, exam.endTime, strings.lang) {
+                    LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)
+                }
+                val metaLine = remember(exam.subjectCode, exam.room, strings.code, strings.room, strings.lang) {
+                    buildList {
+                        if (exam.subjectCode.isNotBlank()) {
+                            add("${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}")
+                        }
+                        if (!exam.room.isNullOrBlank()) {
+                            add("${strings.room}: ${LocaleUtils.localizeDigits(exam.room, strings.lang)}")
+                        }
+                    }.joinToString("  •  ")
+                }
+
+                CompactScheduleCardShell(
+                    accentColor = color,
+                    horizontalPadding = 14.dp,
+                    verticalPadding = 10.dp,
+                    verticalSpacing = 4.dp
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .frostedGlassSheen(isDark, accent.isLiteMode)
-                            .drawWithCache {
-                                val stripeSize = Size(6.dp.toPx(), size.height)
-                                onDrawBehind {
-                                    drawRect(
-                                        color = color,
-                                        size = stripeSize
-                                    )
-                                }
-                            }
-                            .padding(start = 20.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(subjectBadgeBg(color, isDark)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -432,21 +435,51 @@ fun CalendarScreen(
                                 imageVector = Icons.Outlined.School,
                                 contentDescription = exam.subject,
                                 tint = subjectBadgeFg(color, isDark),
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            // 1. Subject name
                             Text(
                                 text = exam.subject,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = "${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)} • ${LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            // 2. Time
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = timeText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                            // 3. Code & room
+                            if (metaLine.isNotEmpty()) {
+                                Text(
+                                    text = metaLine,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
