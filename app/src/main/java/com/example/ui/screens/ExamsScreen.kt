@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
@@ -53,14 +55,22 @@ import com.example.data.ExamEntry
 import com.example.data.PerformanceMode
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
+import androidx.compose.ui.graphics.Color
 import com.example.ui.components.CompactExamStatusLabel
 import com.example.ui.components.CompactScheduleCardShell
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.glassPanelFinish
+import com.example.ui.components.subtleGlassDepth
+import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.GlassElectricBlue
+import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
+import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -131,37 +141,49 @@ fun ExamsScreen(
                 val exams = snap.items
 
                 item(key = "summary") {
+                    val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp),
+                        shape = FrostedCardShape,
+                        color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
+                        border = BorderStroke(
+                            0.9.dp,
+                            frostedGlassBorderBrush(accent.isDark, accent.isLiteMode, accentHint = blueAccent)
+                        ),
+                        shadowElevation = 0.dp
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .glassPanelFinish(accent.isDark, accent.isLiteMode)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
                                     text = "${strings.totalExamsLabel}: ${LocaleUtils.num(exams.size, strings.lang)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = strings.examTimeSummary,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(Modifier.width(12.dp))
                             Icon(
                                 imageVector = Icons.Outlined.School,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(30.dp)
+                                tint = blueAccent,
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }
@@ -220,16 +242,19 @@ private fun ExamCard(
     val timeText = remember(exam.startTime, exam.endTime, strings.lang) {
         LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)
     }
-    val secondaryMeta = remember(index, exam.subjectCode, exam.room, strings.code, strings.room, strings.lang) {
+    val indexAndCodeText = remember(index, exam.subjectCode, strings.code, strings.lang) {
         buildList {
             add("#${LocaleUtils.num(index, strings.lang)}")
             if (exam.subjectCode.isNotBlank()) {
                 add("${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}")
             }
-            if (!exam.room.isNullOrBlank()) {
-                add("${strings.room}: ${LocaleUtils.localizeDigits(exam.room, strings.lang)}")
-            }
         }.joinToString("  •  ")
+    }
+    val roomText = remember(exam.room, strings.room, strings.lang) {
+        val clean = exam.room?.trim().orEmpty()
+        if (clean.isNotEmpty() && clean != "—") {
+            "${strings.room}: ${LocaleUtils.localizeDigits(clean, strings.lang)}"
+        } else null
     }
     val countdown = LocaleUtils.computeExamCountdown(exam, nowMillis)
 
@@ -325,14 +350,53 @@ private fun ExamCard(
             }
         }
 
-        // 3. Index • Code • Room — quiet secondary text
-        Text(
-            text = secondaryMeta,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // 3. Index / Code & Room — consistent outline icons
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Layers,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = indexAndCodeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (roomText != null) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MeetingRoom,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = roomText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
         // 4. Compact Countdown Boxes
         if (!countdown.isCompleted && !countdown.isLive) {
@@ -375,13 +439,24 @@ private fun CountdownTile(
     unit: String,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalAccentGradient.current.isDark
+    val accent = LocalAccentGradient.current
+    val isDark = accent.isDark
+    val tileShape = RoundedCornerShape(10.dp)
+    val tileFill = when {
+        accent.isLiteMode -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        isDark -> Color.White.copy(alpha = 0.055f)
+        else -> Color(0xFFDBEAFE).copy(alpha = 0.42f)
+    }
+    val tileBorder = when {
+        accent.isLiteMode -> Color.Transparent
+        isDark -> Color.White.copy(alpha = 0.09f)
+        else -> Color(0xFFBFDBFE).copy(alpha = 0.65f)
+    }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f)
-            )
+            .clip(tileShape)
+            .background(tileFill)
+            .border(0.8.dp, tileBorder, tileShape)
             .padding(vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {

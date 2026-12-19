@@ -63,12 +63,13 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.RoutineReviewNoticeBanner
 import com.example.ui.components.TeacherViewBanner
-import com.example.ui.components.frostedGlassSheen
+import com.example.ui.components.WeekendGlassCard
+import com.example.ui.components.glassPanelFinish
+import com.example.ui.components.subtleGlassDepth
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.frostedCardFill
-import com.example.ui.theme.frostedGlassBorder
-import com.example.ui.theme.subjectBadgeBg
+import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.ui.theme.subjectBadgeFg
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
@@ -177,15 +178,18 @@ fun CalendarScreen(
         item(key = "calendar_card") {
             val accent = LocalAccentGradient.current
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp),
                 shape = FrostedCardShape,
                 color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
-                border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+                border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode)),
+                shadowElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                        .glassPanelFinish(accent.isDark, accent.isLiteMode)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -362,17 +366,23 @@ fun CalendarScreen(
         item(key = "selected_header") {
             val accent = LocalAccentGradient.current
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 14.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = frostedCardFill(accent.isDark, accent.isLiteMode),
-                border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+                border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode)),
+                shadowElevation = 0.dp
             ) {
                 Text(
                     text = LocaleUtils.formatIsoDate(selectedIso, strings.lang, includeDay = true),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassPanelFinish(accent.isDark, accent.isLiteMode)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         }
@@ -421,23 +431,17 @@ fun CalendarScreen(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
+                        Icon(
+                            imageVector = Icons.Outlined.School,
+                            contentDescription = exam.subject,
+                            tint = subjectBadgeFg(color, isDark),
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(subjectBadgeBg(color, isDark)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.School,
-                                contentDescription = exam.subject,
-                                tint = subjectBadgeFg(color, isDark),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                                .padding(top = 2.dp)
+                                .size(18.dp)
+                        )
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -497,10 +501,11 @@ fun CalendarScreen(
             }
         } else if (selectedDayOfWeek.isWeekend) {
             item(key = "cal_weekend") {
-                EmptyStateCard(
+                WeekendGlassCard(
                     title = strings.weekendTitle,
-                    subtitle = strings.weekendDesc,
-                    icon = Icons.Outlined.Weekend
+                    dateLine = LocaleUtils.formatIsoDate(selectedIso, strings.lang, includeDay = true),
+                    description = strings.weekendDesc,
+                    badgeLabel = strings.noClassesLabel
                 )
             }
         } else if (selectedClasses.isNotEmpty()) {

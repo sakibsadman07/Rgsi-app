@@ -36,14 +36,15 @@ import coil.compose.AsyncImage
 import com.example.data.NoticeEntry
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.CompactScheduleCardShell
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusBanner
-import com.example.ui.components.frostedGlassSheen
-import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.GlassElectricBlue
+import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.LocalAccentGradient
-import com.example.ui.theme.frostedCardFill
-import com.example.ui.theme.frostedGlassBorder
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -57,7 +58,7 @@ fun NoticesScreen(
             .fillMaxSize()
             .testTag("notices_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         when (noticesState) {
             is UiState.Loading -> {
@@ -114,64 +115,58 @@ private fun NoticeCard(
     strings: AppStrings
 ) {
     val accent = LocalAccentGradient.current
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("notice_card_${notice.id}"),
-        shape = FrostedCardShape,
-        color = frostedCardFill(accent.isDark, accent.isLiteMode),
-        border = BorderStroke(
-            if (notice.pinned) 1.5.dp else 1.1.dp,
-            if (notice.pinned) frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary)
-            else frostedGlassBorder(accent.isDark, accent.isLiteMode)
-        )
+    val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
+    CompactScheduleCardShell(
+        accentColor = if (notice.pinned) blueAccent else null,
+        isLive = false,
+        isMuted = false,
+        modifier = Modifier.testTag("notice_card_${notice.id}"),
+        horizontalPadding = 14.dp,
+        verticalPadding = 12.dp,
+        verticalSpacing = 8.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val publishedText = remember(notice.publishedDateIso, strings.lang) {
-                    LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang)
-                }
-                Text(
-                    text = publishedText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (notice.pinned) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+            val publishedText = remember(notice.publishedDateIso, strings.lang) {
+                LocaleUtils.formatIsoDate(notice.publishedDateIso, strings.lang)
+            }
+            Text(
+                text = publishedText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (notice.pinned) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            blueAccent.copy(alpha = if (accent.isDark) 0.16f else 0.12f)
+                        )
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PushPin,
-                                contentDescription = strings.pinned,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = strings.pinned,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.PushPin,
+                            contentDescription = strings.pinned,
+                            tint = if (accent.isDark) blueAccent else Color(0xFF1D4ED8),
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = strings.pinned,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (accent.isDark) blueAccent else Color(0xFF1D4ED8)
+                        )
                     }
                 }
             }
+        }
 
             Text(
                 text = notice.title,
@@ -224,13 +219,12 @@ private fun NoticeCard(
                 }
             }
 
-            if (notice.authorName.isNotBlank()) {
-                Text(
-                    text = "— ${notice.authorName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        if (notice.authorName.isNotBlank()) {
+            Text(
+                text = "— ${notice.authorName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

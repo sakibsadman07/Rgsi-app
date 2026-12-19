@@ -509,11 +509,11 @@ private fun GuestAppShell(
 
     val navItems = remember(strings) {
         listOf(
-            NavDestination(AppTab.HOME, strings.tabHome, Icons.Filled.Home, Icons.Outlined.Home),
-            NavDestination(AppTab.ROUTINE, strings.tabRoutine, Icons.Filled.ViewWeek, Icons.Outlined.ViewWeek),
-            NavDestination(AppTab.CALENDAR, strings.tabCalendar, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-            NavDestination(AppTab.EXAMS, strings.tabExams, Icons.Filled.School, Icons.Outlined.School),
-            NavDestination(AppTab.NOTICES, strings.tabNotices, Icons.Filled.Campaign, Icons.Outlined.Campaign)
+            NavDestination(AppTab.HOME, strings.tabHome, Icons.Outlined.Home, Icons.Outlined.Home),
+            NavDestination(AppTab.ROUTINE, strings.tabRoutine, Icons.Outlined.ViewWeek, Icons.Outlined.ViewWeek),
+            NavDestination(AppTab.CALENDAR, strings.tabCalendar, Icons.Outlined.CalendarMonth, Icons.Outlined.CalendarMonth),
+            NavDestination(AppTab.EXAMS, strings.tabExams, Icons.Outlined.School, Icons.Outlined.School),
+            NavDestination(AppTab.NOTICES, strings.tabNotices, Icons.Outlined.Campaign, Icons.Outlined.Campaign)
         )
     }
 
@@ -888,11 +888,11 @@ private fun AuthenticatedAppShell(
 
     val navItems = remember(strings) {
         listOf(
-            NavDestination(AppTab.HOME, strings.tabHome, Icons.Filled.Home, Icons.Outlined.Home),
-            NavDestination(AppTab.ROUTINE, strings.tabRoutine, Icons.Filled.ViewWeek, Icons.Outlined.ViewWeek),
-            NavDestination(AppTab.CALENDAR, strings.tabCalendar, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-            NavDestination(AppTab.EXAMS, strings.tabExams, Icons.Filled.School, Icons.Outlined.School),
-            NavDestination(AppTab.NOTICES, strings.tabNotices, Icons.Filled.Campaign, Icons.Outlined.Campaign)
+            NavDestination(AppTab.HOME, strings.tabHome, Icons.Outlined.Home, Icons.Outlined.Home),
+            NavDestination(AppTab.ROUTINE, strings.tabRoutine, Icons.Outlined.ViewWeek, Icons.Outlined.ViewWeek),
+            NavDestination(AppTab.CALENDAR, strings.tabCalendar, Icons.Outlined.CalendarMonth, Icons.Outlined.CalendarMonth),
+            NavDestination(AppTab.EXAMS, strings.tabExams, Icons.Outlined.School, Icons.Outlined.School),
+            NavDestination(AppTab.NOTICES, strings.tabNotices, Icons.Outlined.Campaign, Icons.Outlined.Campaign)
         )
     }
 

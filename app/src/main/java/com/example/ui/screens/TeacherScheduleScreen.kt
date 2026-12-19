@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
@@ -81,13 +82,18 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherPickerDialog
 import com.example.ui.components.frostedGlassSheen
+import com.example.ui.components.glassPanelFinish
 import com.example.ui.components.subtleCardEntrance
+import com.example.ui.components.subtleGlassDepth
 import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.GlassElectricBlue
+import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
+import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 import java.util.Calendar
@@ -166,46 +172,40 @@ fun TeacherScheduleScreen(
     ) {
         // Teacher profile header + quick switch actions
         item(key = "teacher_header", contentType = "teacher_header") {
+            val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp)
                     .subtleCardEntrance(reduceMotion = accent.reduceMotion, enabled = true),
                 shape = FrostedCardShape,
                 color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
-                border = BorderStroke(1.2.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary)),
+                border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode, blueAccent)),
                 shadowElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                        .glassPanelFinish(accent.isDark, accent.isLiteMode)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = null,
+                            tint = blueAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.teacherScheduleTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                fontWeight = FontWeight.SemiBold,
+                                color = blueAccent
                             )
                             Text(
                                 text = selectedTeacher.displayLabel,
@@ -737,13 +737,6 @@ private fun TeacherClassCard(
         merged.expandedDepartmentNames(departmentNameById)
     }
     val semesterDisplay = entry.semester.trim().ifEmpty { strings.infoNotAdded }
-    val secondaryMeta = remember(roomDisplay, periodText, durationText, showWeekdayBadge, weekdayText) {
-        buildList {
-            if (showWeekdayBadge) add(weekdayText)
-            add(roomDisplay)
-            add("$periodText ($durationText)")
-        }.joinToString("  •  ")
-    }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
         if (nowMillis != null && status != null && status != ClassStatus.FINISHED) {
@@ -888,14 +881,49 @@ private fun TeacherClassCard(
             }
         }
 
-        // 4. Room, period range, duration (and weekday in full-week view)
-        Text(
-            text = secondaryMeta,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        // 4. Room & period range (with weekday in full-week view) using consistent outline icons
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MeetingRoom,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = if (showWeekdayBadge) "$weekdayText • $roomDisplay" else roomDisplay,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Layers,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = "$periodText ($durationText)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
         if (!entry.note.isNullOrBlank() && !expanded) {
             Row(

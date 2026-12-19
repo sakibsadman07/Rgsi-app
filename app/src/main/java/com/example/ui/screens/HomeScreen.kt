@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -100,13 +101,20 @@ import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.RoutineReviewNoticeBanner
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherViewBanner
+import com.example.ui.components.WeekendGlassCard
 import com.example.ui.components.frostedGlassSheen
+import com.example.ui.components.glassPanelFinish
+import com.example.ui.components.subtleGlassDepth
 import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.GlassCyan
+import com.example.ui.theme.GlassElectricBlue
+import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
+import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
 import com.example.util.AppStrings
@@ -165,15 +173,17 @@ fun HomeScreen(
     ) {
         // Hero Date, Logo & Institute Banner (always shows TODAY's current date)
         item(key = "hero", contentType = "hero") {
+            val heroBg = if (accent.isDark) Color(0xFF0A193A) else accent.start
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(accent.start)
+                    .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 18.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(heroBg)
             ) {
                 if (!accent.isLiteMode) {
-                    val heroStart = accent.start.copy(alpha = 0.86f)
-                    val heroEnd = accent.end.copy(alpha = 0.58f)
+                    val heroStart = if (accent.isDark) Color(0xE00A193E) else accent.start.copy(alpha = 0.86f)
+                    val heroEnd = if (accent.isDark) Color(0x9A0D3B73) else accent.end.copy(alpha = 0.58f)
                     Image(
                         painter = painterResource(id = R.drawable.img_rgsi_hero_1796654017056),
                         contentDescription = null,
@@ -450,22 +460,23 @@ fun HomeScreen(
                 } else if (resolution.targetDay == null || resolution.targetCal == null) {
                     // Honest empty state when selected teacher or week has no scheduled classes
                     item(key = "no_routine_anywhere") {
-                        val emptyTitle = when {
-                            selectedTeacher != null -> strings.teacherNoClassesTitle
-                            todayDay.isWeekend -> strings.weekendTitle
-                            else -> strings.noClassesLabel
+                        if (todayDay.isWeekend && selectedTeacher == null) {
+                            WeekendGlassCard(
+                                title = strings.weekendTitle,
+                                dateLine = "$todayDateText ($todayWeekdayText)",
+                                description = strings.weekendDesc,
+                                modifier = Modifier.testTag("home_weekend_card")
+                            )
+                        } else {
+                            val emptyTitle = if (selectedTeacher != null) strings.teacherNoClassesTitle else strings.noClassesLabel
+                            val emptySubtitle = if (selectedTeacher != null) strings.teacherNoClassesDesc else strings.freePeriodDesc
+                            EmptyStateCard(
+                                title = emptyTitle,
+                                subtitle = emptySubtitle,
+                                icon = Icons.Outlined.EventBusy,
+                                modifier = Modifier.testTag("home_weekend_card")
+                            )
                         }
-                        val emptySubtitle = when {
-                            selectedTeacher != null -> strings.teacherNoClassesDesc
-                            todayDay.isWeekend -> strings.weekendDesc
-                            else -> strings.freePeriodDesc
-                        }
-                        EmptyStateCard(
-                            title = emptyTitle,
-                            subtitle = emptySubtitle,
-                            icon = if (todayDay.isWeekend && selectedTeacher == null) Icons.Outlined.Weekend else Icons.Outlined.EventBusy,
-                            modifier = Modifier.testTag("home_weekend_card")
-                        )
                     }
                 } else if (resolution.isShowingToday) {
                     // Active class day before 1:15 PM
@@ -560,23 +571,17 @@ fun HomeScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
+                            Icon(
+                                imageVector = Icons.Outlined.School,
+                                contentDescription = strings.upcomingExamSpotlight,
+                                tint = subjectBadgeFg(color, accent.isDark),
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(subjectBadgeBg(color, accent.isDark)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.School,
-                                    contentDescription = strings.upcomingExamSpotlight,
-                                    tint = subjectBadgeFg(color, accent.isDark),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
+                            )
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -607,9 +612,8 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        MaterialTheme.colorScheme.primaryContainer.copy(
-                                            alpha = if (accent.isDark) 0.78f else 0.90f
-                                        )
+                                        if (accent.isDark) GlassElectricBlue.copy(alpha = 0.20f)
+                                        else Color(0xFFDBEAFE)
                                     )
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
@@ -622,7 +626,7 @@ fun HomeScreen(
                                     text = badgeText,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = if (accent.isDark) GlassElectricBlueSoft else Color(0xFF1D4ED8),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -648,19 +652,22 @@ private fun RoutineSectionHeader(
     onAction: () -> Unit
 ) {
     val accent = LocalAccentGradient.current
+    val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp),
-        shape = RoundedCornerShape(16.dp),
+            .padding(top = 2.dp)
+            .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp),
+        shape = FrostedCardShape,
         color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = false),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+        border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode)),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                .glassPanelFinish(accent.isDark, accent.isLiteMode)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
@@ -679,16 +686,17 @@ private fun RoutineSectionHeader(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(blueAccent.copy(alpha = if (accent.isDark) 0.16f else 0.12f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            color = if (accent.isDark) blueAccent else Color(0xFF1D4ED8)
                         )
                     }
                 }
@@ -696,7 +704,7 @@ private fun RoutineSectionHeader(
                     text = actionText,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (accent.isDark) blueAccent else Color(0xFF1D4ED8),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onAction() }
@@ -734,88 +742,95 @@ private fun RolloverNoticeCard(
     onToggleTodayFinished: () -> Unit,
     strings: AppStrings
 ) {
+    if (isWeekend) {
+        WeekendGlassCard(
+            title = strings.weekendTitle,
+            description = strings.weekendShowingNextNotice,
+            dateLine = todayDateLine,
+            secondaryLine = targetDateLine,
+            badgeLabel = badgeLabel,
+            modifier = Modifier.testTag("home_rollover_notice_card")
+        )
+        return
+    }
     val accent = LocalAccentGradient.current
+    val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp)
             .testTag("home_rollover_notice_card"),
         shape = FrostedCardShape,
         color = frostedCardFill(accent.isDark, accent.isLiteMode),
-        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary))
+        border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode, accentHint = blueAccent)),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                .glassPanelFinish(accent.isDark, accent.isLiteMode)
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isWeekend) Icons.Outlined.Weekend else Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = blueAccent,
+                    modifier = Modifier.size(18.dp)
+                )
                 Text(
-                    text = if (isWeekend) strings.weekendTitle else strings.allFinishedTitle,
+                    text = strings.allFinishedTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(blueAccent.copy(alpha = if (accent.isDark) 0.18f else 0.12f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        fontWeight = FontWeight.SemiBold,
+                        color = blueAccent
                     )
                 }
             }
             Text(
-                text = if (isWeekend) strings.weekendShowingNextNotice else strings.afterLastClassNotice,
+                text = strings.afterLastClassNotice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (accent.isDark) Color.White.copy(alpha = 0.05f)
+                        else Color(0xFFDBEAFE).copy(alpha = 0.42f)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = todayDateLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = targetDateLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                Text(
+                    text = todayDateLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = targetDateLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = blueAccent
+                )
             }
             if (canToggleTodayFinished) {
                 Row(
@@ -888,25 +903,28 @@ private fun HomeClassEndNotificationCard(
     }
 
     val accent = LocalAccentGradient.current
+    val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp)
             .testTag("home_notifications_card"),
         shape = FrostedCardShape,
         color = frostedCardFill(accent.isDark, accent.isLiteMode),
         border = BorderStroke(
-            width = 1.1.dp,
-            color = if (notificationsEnabled) {
-                frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary)
-            } else {
-                frostedGlassBorder(accent.isDark, accent.isLiteMode)
-            }
-        )
+            width = 0.9.dp,
+            brush = frostedGlassBorderBrush(
+                isDark = accent.isDark,
+                isLiteMode = accent.isLiteMode,
+                accentHint = if (notificationsEnabled) blueAccent else null
+            )
+        ),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                .glassPanelFinish(accent.isDark, accent.isLiteMode)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -915,34 +933,16 @@ private fun HomeClassEndNotificationCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (notificationsEnabled) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (notificationsEnabled) {
-                            Icons.Outlined.NotificationsActive
-                        } else {
-                            Icons.Outlined.NotificationsOff
-                        },
-                        contentDescription = strings.notifCardTitle,
-                        tint = if (notificationsEnabled) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (notificationsEnabled) {
+                        Icons.Outlined.NotificationsActive
+                    } else {
+                        Icons.Outlined.NotificationsOff
+                    },
+                    contentDescription = strings.notifCardTitle,
+                    tint = if (notificationsEnabled) blueAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -1202,12 +1202,6 @@ private fun SpotlightClassCard(
             "${strings.room}: ${LocaleUtils.localizeDigits(clean, strings.lang)}"
         } else null
     }
-    val secondaryMeta = remember(roomText, periodText) {
-        buildList {
-            if (roomText != null) add(roomText)
-            add(periodText)
-        }.joinToString("  •  ")
-    }
     val teacherText = remember(entry.teacher, entry.teacherCode) {
         if (entry.teacher.isNotBlank()) {
             if (entry.teacherCode.isNotBlank()) "${entry.teacher} (${entry.teacherCode})" else entry.teacher
@@ -1327,13 +1321,50 @@ private fun SpotlightClassCard(
             }
         }
 
-        // 4. Room & period range
-        Text(
-            text = secondaryMeta,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // 4. Room & period range — clean outline icons at the bottom
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (roomText != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MeetingRoom,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = roomText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Layers,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = periodText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }

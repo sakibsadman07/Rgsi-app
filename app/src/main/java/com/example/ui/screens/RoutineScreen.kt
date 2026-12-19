@@ -49,11 +49,16 @@ import com.example.ui.components.RoutinePeriodCard
 import com.example.ui.components.RoutineReviewNoticeBanner
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherViewBanner
-import com.example.ui.components.frostedGlassSheen
+import com.example.ui.components.WeekendGlassCard
+import com.example.ui.components.glassPanelFinish
+import com.example.ui.components.subtleGlassDepth
 import com.example.ui.theme.FrostedCardShape
+import com.example.ui.theme.GlassElectricBlue
+import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
+import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
 
@@ -196,16 +201,21 @@ fun RoutineScreen(
             if (isRolledOver && selectedDay == autoTargetDay) {
                 item(key = "rollover_notice") {
                     val accent = LocalAccentGradient.current
+                    val blueAccent = if (accent.isDark) GlassElectricBlueSoft else GlassElectricBlue
                     Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp),
                         shape = FrostedCardShape,
                         color = frostedCardFill(accent.isDark, accent.isLiteMode, strong = true),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode, MaterialTheme.colorScheme.primary))
+                        border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode, blueAccent)),
+                        shadowElevation = 0.dp
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                                .glassPanelFinish(accent.isDark, accent.isLiteMode)
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -260,15 +270,19 @@ fun RoutineScreen(
                 }
                 val accent = LocalAccentGradient.current
                 Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .subtleGlassDepth(accent.isDark, accent.isLiteMode, cornerRadius = 16.dp),
                     shape = FrostedCardShape,
                     color = frostedCardFill(accent.isDark, accent.isLiteMode),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.1.dp, frostedGlassBorder(accent.isDark, accent.isLiteMode))
+                    border = BorderStroke(0.9.dp, frostedGlassBorderBrush(accent.isDark, accent.isLiteMode)),
+                    shadowElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .frostedGlassSheen(accent.isDark, accent.isLiteMode)
+                            .glassPanelFinish(accent.isDark, accent.isLiteMode)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -350,10 +364,11 @@ fun RoutineScreen(
                         }
                     } else if (selectedDay.isWeekend) {
                         item(key = "weekend_empty", contentType = "empty") {
-                            EmptyStateCard(
+                            WeekendGlassCard(
                                 title = strings.weekendTitle,
-                                subtitle = strings.weekendDesc,
-                                icon = Icons.Outlined.Weekend,
+                                dateLine = LocaleUtils.dayName(selectedDay, strings.lang),
+                                description = strings.weekendDesc,
+                                badgeLabel = strings.noClassesLabel,
                                 modifier = Modifier.testTag("routine_weekend_card")
                             )
                         }
