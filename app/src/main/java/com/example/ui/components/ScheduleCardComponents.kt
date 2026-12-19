@@ -51,15 +51,11 @@ import com.example.ui.theme.GlassLavenderSoft
 import com.example.ui.theme.LocalAccentGradient
 import com.example.ui.theme.StatusLiveBg
 import com.example.ui.theme.StatusLiveBgDark
+import com.example.ui.theme.AppSeason
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
-import com.example.ui.theme.WinterIcyBlue
-import com.example.ui.theme.WinterIcyBlueSoft
-import com.example.ui.theme.WinterMutedLavenderSoft
-import com.example.ui.theme.WinterSoftTeal
-import com.example.ui.theme.WinterSoftTealSoft
-import com.example.ui.theme.WinterWarmCream
 import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.seasonalPaletteFor
 import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.ui.theme.subjectBadgeBg
 import com.example.ui.theme.subjectBadgeFg
@@ -305,27 +301,19 @@ fun WeekendGlassCard(
     val accent = LocalAccentGradient.current
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
-    val isWinter = accent.winterThemeEnabled
-    val blueAccent = when {
-        isWinter && isDark -> WinterIcyBlueSoft
-        isWinter -> WinterIcyBlue
-        isDark -> GlassElectricBlueSoft
-        else -> GlassElectricBlue
-    }
-    val secondaryAccent = when {
-        isWinter && isDark -> WinterSoftTealSoft
-        isWinter -> WinterSoftTeal
-        isDark -> GlassCyan
-        else -> Color(0xFF0369A1)
-    }
+    val seasonPalette = if (!isLite && accent.activeSeason != AppSeason.NONE) {
+        seasonalPaletteFor(accent.activeSeason, isDark)
+    } else null
+    val blueAccent = seasonPalette?.primary ?: if (isDark) GlassElectricBlueSoft else GlassElectricBlue
+    val secondaryAccent = seasonPalette?.secondary ?: if (isDark) GlassCyan else Color(0xFF0369A1)
 
-    val borderStroke = remember(isDark, isLite, isWinter) {
+    val borderStroke = remember(isDark, isLite, accent.activeSeason) {
         BorderStroke(
             width = if (isDark) 1.dp else 0.75.dp,
             brush = frostedGlassBorderBrush(
                 isDark = isDark,
                 isLiteMode = isLite,
-                accentHint = if (isWinter && isDark) WinterMutedLavenderSoft else blueAccent
+                accentHint = if (seasonPalette != null && isDark) seasonPalette.mutedAccent else blueAccent
             )
         )
     }
@@ -425,7 +413,7 @@ fun WeekendGlassCard(
                         .background(
                             when {
                                 isDark -> Color.White.copy(alpha = 0.06f)
-                                isWinter -> WinterWarmCream
+                                seasonPalette != null -> seasonPalette.lightChipBg
                                 else -> Color(0xFFF1F5F9)
                             }
                         )

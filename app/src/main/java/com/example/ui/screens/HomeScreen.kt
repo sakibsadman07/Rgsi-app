@@ -35,6 +35,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.LocalFlorist
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EventAvailable
@@ -182,26 +187,17 @@ fun HomeScreen(
                     .clip(RoundedCornerShape(18.dp))
                     .background(heroBg)
             ) {
+                val seasonPalette = if (!accent.isLiteMode && accent.activeSeason != com.example.ui.theme.AppSeason.NONE) {
+                    com.example.ui.theme.seasonalPaletteFor(accent.activeSeason, accent.isDark)
+                } else null
                 if (!accent.isLiteMode) {
-                    val isWinter = accent.winterThemeEnabled
-                    val heroStart = when {
-                        isWinter && accent.isDark -> Color(0xE20C2238)
-                        isWinter -> Color(0xDC0E5E75)
-                        accent.isDark -> Color(0xE00A193E)
-                        else -> accent.start.copy(alpha = 0.86f)
+                    val heroColors = if (seasonPalette != null) {
+                        listOf(seasonPalette.heroStart, seasonPalette.heroMid, seasonPalette.heroEnd)
+                    } else {
+                        val heroStart = if (accent.isDark) Color(0xE00A193E) else accent.start.copy(alpha = 0.86f)
+                        val heroEnd = if (accent.isDark) Color(0x9A0D3B73) else accent.end.copy(alpha = 0.58f)
+                        listOf(heroStart, heroEnd)
                     }
-                    val heroMid = when {
-                        isWinter && accent.isDark -> Color(0xB80F3E4E)
-                        isWinter -> Color(0xBA0F766E)
-                        else -> null
-                    }
-                    val heroEnd = when {
-                        isWinter && accent.isDark -> Color(0xA63C3166)
-                        isWinter -> Color(0xA652498C)
-                        accent.isDark -> Color(0x9A0D3B73)
-                        else -> accent.end.copy(alpha = 0.58f)
-                    }
-                    val heroColors = if (heroMid != null) listOf(heroStart, heroMid, heroEnd) else listOf(heroStart, heroEnd)
                     Image(
                         painter = painterResource(id = R.drawable.img_rgsi_hero_1796654017056),
                         contentDescription = null,
@@ -289,28 +285,37 @@ fun HomeScreen(
                         }
                     }
 
-                    if (accent.winterThemeEnabled) {
+                    if (seasonPalette != null) {
+                        val seasonIcon = when (seasonPalette.season) {
+                            com.example.ui.theme.AppSeason.WINTER -> Icons.Outlined.AcUnit
+                            com.example.ui.theme.AppSeason.SPRING -> Icons.Outlined.LocalFlorist
+                            com.example.ui.theme.AppSeason.SUMMER -> Icons.Outlined.WbSunny
+                            com.example.ui.theme.AppSeason.MONSOON -> Icons.Outlined.WaterDrop
+                            com.example.ui.theme.AppSeason.AUTUMN -> Icons.Outlined.Cloud
+                            com.example.ui.theme.AppSeason.LATE_AUTUMN -> Icons.Outlined.WbTwilight
+                            com.example.ui.theme.AppSeason.NONE -> Icons.Outlined.AcUnit
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.14f))
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
-                                .testTag("home_winter_greeting"),
+                                .testTag("home_seasonal_greeting"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.AcUnit,
-                                contentDescription = strings.winterBadgeLabel,
-                                tint = Color(0xFFFDF8F0),
+                                imageVector = seasonIcon,
+                                contentDescription = seasonPalette.badgeLabel(strings.lang),
+                                tint = seasonPalette.warmHighlight,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = strings.winterGreeting,
+                                text = seasonPalette.greeting(strings.lang),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0xFFFDF8F0),
+                                color = seasonPalette.warmHighlight,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

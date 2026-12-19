@@ -40,7 +40,8 @@ data class AccentGradient(
     val isLiteMode: Boolean,
     val isDark: Boolean,
     val reduceMotion: Boolean = isLiteMode,
-    val winterThemeEnabled: Boolean = false
+    val winterThemeEnabled: Boolean = false,
+    val activeSeason: AppSeason = AppSeason.NONE
 )
 
 val LocalAccentGradient = staticCompositionLocalOf {
@@ -164,10 +165,14 @@ fun RgsiAppTheme(
     var systemReducedMotion by remember(context) {
         mutableStateOf(isSystemReducedMotion(context))
     }
+    var localDateKey by remember {
+        mutableStateOf(RajshahiSeasonCalendar.localDateKey(System.currentTimeMillis()))
+    }
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
                 systemReducedMotion = isSystemReducedMotion(context)
+                localDateKey = RajshahiSeasonCalendar.localDateKey(System.currentTimeMillis())
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -177,13 +182,18 @@ fun RgsiAppTheme(
     val isLiteMode = preferences.performanceMode == PerformanceMode.LITE ||
         (preferences.performanceMode == PerformanceMode.AUTO && isLowRam)
     val reduceMotion = isLiteMode || systemReducedMotion
+    val detectedSeason = remember(localDateKey, preferences.winterThemeEnabled, isLiteMode) {
+        if (!preferences.winterThemeEnabled || isLiteMode) AppSeason.NONE
+        else RajshahiSeasonCalendar.currentLocalSeason()
+    }
     val accentGradient = remember(
         basePrimary,
         baseSecondary,
         isLiteMode,
         isDark,
         reduceMotion,
-        preferences.winterThemeEnabled
+        preferences.winterThemeEnabled,
+        detectedSeason
     ) {
         AccentGradient(
             start = basePrimary,
@@ -191,7 +201,8 @@ fun RgsiAppTheme(
             isLiteMode = isLiteMode,
             isDark = isDark,
             reduceMotion = reduceMotion,
-            winterThemeEnabled = preferences.winterThemeEnabled
+            winterThemeEnabled = preferences.winterThemeEnabled && detectedSeason != AppSeason.NONE,
+            activeSeason = detectedSeason
         )
     }
 
