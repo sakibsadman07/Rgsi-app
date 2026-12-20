@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -96,22 +97,24 @@ private data class FrostFernSegment(
 )
 
 /**
- * Full-screen interactive Winter Frost creep & tap-to-shatter overlay:
+ * Full-screen interactive Winter Frost creep & tap-to-shatter container:
  * - On app entry (and after a short cooldown), jagged translucent frost creeps inward from all
  *   4 edges with branching corner frost ferns and a glowing icy-white frontier.
- * - Any tap/touch anywhere passes cleanly through to the underlying UI (non-consuming Initial pass)
- *   while radiating fracture cracks from the exact tap point and shattering into crystalline shards.
+ * - Because pointer observation runs on the **ancestor** Box in [PointerEventPass.Initial] without
+ *   consuming events, 100% of taps, clicks, selections, and scrolls pass straight through to
+ *   [content] on the very first touch — while simultaneously cracking & shattering the frost right
+ *   from the user's finger coordinates.
+ * - The frost [Canvas] itself carries zero pointer modifiers, so it can never block hit-testing.
  * - After a quiet pause (~12s), frost gently begins creeping back in.
  * - Automatically disabled outside [AppSeason.WINTER], in Lite mode, or when reduced motion is active.
  */
 @Composable
-fun WinterFrostCreepOverlay(
-    modifier: Modifier = Modifier
+fun WinterFrostCreepHost(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
 ) {
     val accent = LocalAccentGradient.current
-    if (accent.activeSeason != AppSeason.WINTER || accent.isLiteMode || accent.reduceMotion) {
-        return
-    }
+    val enabled = accent.activeSeason == AppSeason.WINTER && !accent.isLiteMode && !accent.reduceMotion
 
     val isDark = accent.isDark
     val view = LocalView.current
@@ -119,6 +122,7 @@ fun WinterFrostCreepOverlay(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var phase by remember { mutableStateOf(FrostPhase.CREEPING) }
+    val currentPhase by rememberUpdatedState(phase)
     var cycleSeed by remember { mutableIntStateOf(1) }
     var crackOrigin by remember { mutableStateOf(Offset.Unspecified) }
 
@@ -191,8 +195,19 @@ fun WinterFrostCreepOverlay(
         }
     }
 
+    // Reset cleanly if seasonal frost is turned off
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            frostProgress.floatValue = 0f
+            shatterProgress.floatValue = 0f
+            crackOrigin = Offset.Unspecified
+            phase = FrostPhase.CREEPING
+        }
+    }
+
     // Main lifecycle-aware animation clock for creep, gentle twinkle, shatter, and restart cooldown
-    LaunchedEffect(lifecycleOwner, phase, cycleSeed) {
+    LaunchedEffect(enabled, lifecycleOwner, phase, cycleSeed) {
+        if (!enabled) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             when (phase) {
                 FrostPhase.CREEPING -> {
@@ -265,36 +280,46 @@ fun WinterFrostCreepOverlay(
     val innerBorderPath = remember { Path() }
     val shardPath = remember { Path() }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            // Strictly non-consuming Initial pass: every card/button/tab click works immediately
-            // while ALSO cracking & shattering the frost right from the user's finger coordinates!
-            .pointerInput(phase) {
-                if (phase == FrostPhase.CREEPING || phase == FrostPhase.FROSTED) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                            val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
-                            if (down != null && frostProgress.floatValue > 0.06f) {
-                                crackOrigin = down.position
-                                val performed = runCatching {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }.getOrDefault(false)
-                                if (!performed) {
-                                    runCatching {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
+    // Observe touches ONLY on the ancestor Box in Initial pass (top-down before children) and
+    // NEVER consume events, so every tap/scroll/selection inside content() works immediately.
+    val observerModifier = if (enabled) {
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                    val p = currentPhase
+                    if ((p == FrostPhase.CREEPING || p == FrostPhase.FROSTED) &&
+                        frostProgress.floatValue > 0.06f
+                    ) {
+                        val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+                        if (down != null) {
+                            crackOrigin = down.position
+                            val performed = runCatching {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            }.getOrDefault(false)
+                            if (!performed) {
+                                runCatching {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                phase = FrostPhase.SHATTERING
-                                break
                             }
+                            phase = FrostPhase.SHATTERING
                         }
                     }
                 }
             }
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .then(observerModifier)
     ) {
-        if (phase != FrostPhase.COOLDOWN) {
+        content()
+        // Purely visual Canvas overlay — zero pointerInput modifiers, never intercepts hit-testing.
+        if (enabled && phase != FrostPhase.COOLDOWN) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height

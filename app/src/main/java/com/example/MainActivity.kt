@@ -203,7 +203,7 @@ private fun AppRoot() {
             return@RgsiAppTheme
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        com.example.ui.components.WinterFrostCreepHost(modifier = Modifier.fillMaxSize()) {
             val user = currentUser
             if (user == null) {
                 GuestAppShell(
@@ -231,9 +231,6 @@ private fun AppRoot() {
                     )
                 }
             }
-            com.example.ui.components.WinterFrostCreepOverlay(
-                modifier = Modifier.fillMaxSize()
-            )
         }
 
         // Front-page automatic pop-up when a newer release APK is available
