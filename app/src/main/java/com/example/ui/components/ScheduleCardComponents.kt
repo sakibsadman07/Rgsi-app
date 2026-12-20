@@ -644,26 +644,35 @@ fun CompactScheduleCardShell(
         shadowElevation = 0.dp,
         border = borderStroke
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .glassPanelFinish(
-                    isDark = accent.isDark,
-                    isLiteMode = accent.isLiteMode,
-                    accentLineColor = indicatorColor,
-                    accentLineHeight = 2.5.dp
-                )
-                .finishedClassSeasonalFinish(
-                    season = if (isFinished) accent.activeSeason else AppSeason.NONE,
-                    progress = finishedProgress,
-                    isDark = accent.isDark,
-                    isLiteMode = accent.isLiteMode
-                )
-                .then(if (isMuted) Modifier.alpha(if (accent.isDark) 0.80f else 0.84f) else Modifier)
-                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-            content = content
-        )
+        SeasonalFinishedCardHost(
+            season = activeSeason,
+            enabled = isFinished &&
+                activeSeason != AppSeason.NONE &&
+                !accent.isLiteMode &&
+                !accent.reduceMotion,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassPanelFinish(
+                        isDark = accent.isDark,
+                        isLiteMode = accent.isLiteMode,
+                        accentLineColor = indicatorColor,
+                        accentLineHeight = 2.5.dp
+                    )
+                    .finishedClassSeasonalFinish(
+                        season = if (isFinished) accent.activeSeason else AppSeason.NONE,
+                        progress = finishedProgress,
+                        isDark = accent.isDark,
+                        isLiteMode = accent.isLiteMode
+                    )
+                    .then(if (isMuted) Modifier.alpha(if (accent.isDark) 0.80f else 0.84f) else Modifier)
+                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+                content = content
+            )
+        }
     }
 }
 

@@ -203,33 +203,31 @@ private fun AppRoot() {
             return@RgsiAppTheme
         }
 
-        com.example.ui.components.WinterFrostCreepHost(modifier = Modifier.fillMaxSize()) {
-            val user = currentUser
-            if (user == null) {
-                GuestAppShell(
-                    preferences = preferences,
+        val user = currentUser
+        if (user == null) {
+            GuestAppShell(
+                preferences = preferences,
+                prefsRepo = prefsRepo,
+                availableUpdate = visibleBannerUpdate,
+                updateState = updateState,
+                onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
+                onCheckForUpdate = checkForUpdateNow,
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            )
+        } else {
+            val uid = user.uid
+            key(uid) {
+                AuthenticatedAppShell(
+                    uid = uid,
+                    userEmail = user.email,
+                    initialPreferences = preferences,
                     prefsRepo = prefsRepo,
                     availableUpdate = visibleBannerUpdate,
                     updateState = updateState,
                     onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
                     onCheckForUpdate = checkForUpdateNow,
-                    onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+                    onSignedOut = { currentUser = null }
                 )
-            } else {
-                val uid = user.uid
-                key(uid) {
-                    AuthenticatedAppShell(
-                        uid = uid,
-                        userEmail = user.email,
-                        initialPreferences = preferences,
-                        prefsRepo = prefsRepo,
-                        availableUpdate = visibleBannerUpdate,
-                        updateState = updateState,
-                        onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
-                        onCheckForUpdate = checkForUpdateNow,
-                        onSignedOut = { currentUser = null }
-                    )
-                }
             }
         }
 
