@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -22,6 +25,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -65,6 +69,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,10 +80,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -1022,244 +1033,403 @@ data class FloatingGlassNavItem(
 )
 
 /**
- * iPhone-inspired floating "Liquid Glass" (glass-on-glass) bottom navigation pill dock.
- * Floats cleanly above the wallpaper and scrolled cards with a beveled specular rim
- * and a nested luminous glass lens pill highlighting the active tab.
- * Uses cached DrawScope gradients for smooth 60fps performance even on low-end phones.
+ * Floating iOS 26 "Liquid Glass" pill navigation bar.
+ * Features a translucent glass capsule with layered soft shadows, inner specular highlight,
+ * and a spring-animated glass lens indicator that stretches and squashes while gliding
+ * between tabs, plus icon spring bounce and light haptic feedback on tap.
  */
 @Composable
 fun FloatingGlassBottomBar(
     items: List<FloatingGlassNavItem>,
     modifier: Modifier = Modifier
 ) {
+    if (items.isEmpty()) return
+
     val accent = LocalAccentGradient.current
     val isDark = accent.isDark
     val isLite = accent.isLiteMode
-    val seasonPalette = if (!isLite && accent.activeSeason != AppSeason.NONE) {
-        seasonalPaletteFor(accent.activeSeason, isDark)
-    } else null
-    val blueGlow = seasonPalette?.primary ?: if (isDark) GlassElectricBlueSoft else GlassElectricBlue
-    val lavenderGlow = seasonPalette?.mutedAccent ?: if (isDark) GlassLavenderSoft else GlassElectricBlue
-    val mutedInactive = if (isDark) Color(0xFFB4BED4) else Color(0xFF475569)
-    val activeInk = seasonPalette?.primary ?: if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+    val reduceMotion = accent.reduceMotion || isLite
 
-    val dockShape = RoundedCornerShape(24.dp)
-    val lensShape = RoundedCornerShape(18.dp)
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    val activeColor = if (isDark) Color(0xFF3B9BFF) else Color(0xFF007AFF)
+    val inactiveColor = if (isDark) Color(0xFFA1A8B8) else Color(0xFF6B7280)
+
+    val pillShape = CircleShape
+    val barHeight = 68.dp
+    val barInnerPadH = 5.dp
+    val barInnerPadV = 5.dp
 
     val dockFill = when {
-        isLite -> MaterialTheme.colorScheme.surface
-        isDark -> Color(0xE00C0F18)
-        else -> Color.White
+        isLite -> if (isDark) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = 0.94f)
+        isDark -> Color(0x6E121622)
+        else -> Color.White.copy(alpha = 0.45f)
     }
 
     val outerRimBrush = remember(isDark, isLite) {
-        if (isLite) {
-            Brush.verticalGradient(
+        when {
+            isLite -> Brush.verticalGradient(
                 listOf(
-                    if (isDark) Color(0xFF272E44) else LightOutlineVariant,
-                    if (isDark) Color(0xFF272E44) else LightOutlineVariant
+                    if (isDark) Color(0xFF2B344D) else Color(0xFFD6DCE8),
+                    if (isDark) Color(0xFF2B344D) else Color(0xFFD6DCE8)
                 )
             )
-        } else if (isDark) {
-            Brush.verticalGradient(
+            isDark -> Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    lavenderGlow.copy(alpha = 0.16f),
-                    blueGlow.copy(alpha = 0.12f)
+                    Color.White.copy(alpha = 0.34f),
+                    Color.White.copy(alpha = 0.14f),
+                    Color.White.copy(alpha = 0.22f)
                 )
             )
-        } else {
-            Brush.verticalGradient(
+            else -> Brush.verticalGradient(
                 colors = listOf(
-                    LightOutlineVariant.copy(alpha = 0.72f),
-                    LightOutlineVariant.copy(alpha = 0.90f)
+                    Color.White.copy(alpha = 0.78f),
+                    Color.White.copy(alpha = 0.48f),
+                    Color.White.copy(alpha = 0.64f)
                 )
             )
         }
     }
 
-    val lensRimBrush = remember(isDark, isLite, blueGlow, lavenderGlow) {
-        if (isLite) {
-            Brush.verticalGradient(listOf(blueGlow.copy(alpha = 0.30f), blueGlow.copy(alpha = 0.30f)))
-        } else if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    lavenderGlow.copy(alpha = 0.38f),
-                    blueGlow.copy(alpha = 0.28f),
-                    Color.White.copy(alpha = 0.10f)
+    val lensRimBrush = remember(isDark, isLite) {
+        when {
+            isLite -> Brush.verticalGradient(
+                listOf(
+                    if (isDark) Color(0xFF3B9BFF).copy(alpha = 0.32f) else Color(0xFF007AFF).copy(alpha = 0.22f),
+                    if (isDark) Color(0xFF3B9BFF).copy(alpha = 0.24f) else Color(0xFF007AFF).copy(alpha = 0.18f)
                 )
             )
-        } else {
-            Brush.verticalGradient(
-                colors = if (seasonPalette != null) {
-                    listOf(
-                        seasonPalette.primary.copy(alpha = 0.45f),
-                        seasonPalette.secondary.copy(alpha = 0.35f)
-                    )
-                } else {
-                    listOf(
-                        Color(0xFFBFDBFE),
-                        Color(0xFF93C5FD).copy(alpha = 0.75f)
-                    )
-                }
+            isDark -> Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.38f),
+                    Color(0xFF3B9BFF).copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.14f)
+                )
+            )
+            else -> Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.90f),
+                    Color(0xFF007AFF).copy(alpha = 0.16f),
+                    Color.White.copy(alpha = 0.62f)
+                )
             )
         }
     }
+
+    val lensFillBrush = remember(isDark, isLite) {
+        when {
+            isLite -> Brush.verticalGradient(
+                listOf(
+                    if (isDark) Color(0xFF1F2D46) else Color(0x1F007AFF),
+                    if (isDark) Color(0xFF1B273D) else Color(0x18007AFF)
+                )
+            )
+            isDark -> Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.16f),
+                    Color(0x303B9BFF),
+                    Color(0x1F3B9BFF)
+                )
+            )
+            else -> Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.56f),
+                    Color(0x1F007AFF),
+                    Color.White.copy(alpha = 0.26f)
+                )
+            )
+        }
+    }
+
+    val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val animatedIndex by if (reduceMotion) {
+        remember(selectedIndex) { mutableStateOf(selectedIndex.toFloat()) }
+    } else {
+        animateFloatAsState(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = 300f
+            ),
+            label = "liquid_glass_lens_position"
+        )
+    }
+
+    // Stretch horizontally & squash slightly vertically while the lens is gliding between tabs.
+    val travelDistance = abs(animatedIndex - selectedIndex)
+    val stretchAmount = (travelDistance * 0.16f).coerceAtMost(0.18f)
+    val lensScaleX = if (reduceMotion) 1f else 1f + stretchAmount
+    val lensScaleY = if (reduceMotion) 1f else 1f - (stretchAmount * 0.42f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        val haloColor = if (isDark) Color(0x62000000) else Color(0x1C0F172A)
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 540.dp)
-                .height(68.dp)
-                .then(
-                    if (isLite) Modifier else Modifier.drawWithCache {
-                        val cr = CornerRadius(24.dp.toPx(), 24.dp.toPx())
-                        val yOff = 3.5.dp.toPx()
-                        onDrawBehind {
-                            drawRoundRect(
-                                color = haloColor,
-                                topLeft = Offset(0f, yOff),
-                                size = size,
-                                cornerRadius = cr
-                            )
-                        }
-                    }
-                )
-                .testTag("floating_glass_bottom_bar"),
-            shape = dockShape,
-            color = dockFill,
-            shadowElevation = 0.dp,
-            border = BorderStroke(if (isDark) 1.dp else 0.75.dp, outerRimBrush)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (isLite || !isDark) Modifier else Modifier.drawWithCache {
-                            val glassSheen = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.08f),
-                                    Color.White.copy(alpha = 0.01f),
-                                    lavenderGlow.copy(alpha = 0.05f)
-                                )
-                            )
-                            val rimLineColor = Color.White.copy(alpha = 0.20f)
-                            onDrawBehind {
-                                drawRect(brush = glassSheen)
-                                drawLine(
-                                    color = rimLineColor,
-                                    start = Offset(size.width * 0.06f, 1.dp.toPx()),
-                                    end = Offset(size.width * 0.94f, 1.dp.toPx()),
-                                    strokeWidth = 0.9.dp.toPx()
-                                )
-                            }
-                        }
-                    )
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                items.forEach { item ->
-                    val reduceMotion = accent.reduceMotion
-                    val tabInteraction = remember(item.route) { MutableInteractionSource() }
-                    val targetContentColor = if (item.selected) activeInk else mutedInactive
-                    val contentColor = if (reduceMotion) {
-                        targetContentColor
+                .height(barHeight)
+                .drawWithCache {
+                    val pillRadius = size.height / 2f
+                    val corner = CornerRadius(pillRadius, pillRadius)
+
+                    val shadowPasses = if (isDark) {
+                        listOf(
+                            Triple(12.dp.toPx(), 10.dp.toPx(), Color(0x28000000)),
+                            Triple(6.dp.toPx(), 6.dp.toPx(), Color(0x2A000000)),
+                            Triple(2.dp.toPx(), 3.dp.toPx(), Color(0x24000000))
+                        )
                     } else {
-                        animateColorAsState(
-                            targetValue = targetContentColor,
-                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                            label = "nav_item_color"
-                        ).value
-                    }
-                    val iconScale = if (reduceMotion) {
-                        if (item.selected) 1.04f else 1f
-                    } else {
-                        animateFloatAsState(
-                            targetValue = if (item.selected) 1.05f else 1f,
-                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                            label = "nav_icon_scale"
-                        ).value
-                    }
-                    val lensBg = if (item.selected) {
-                        when {
-                            isLite -> if (isDark) Color(0xFF1E293B) else Color(0xFFEFF6FF)
-                            isDark -> blueGlow.copy(alpha = 0.20f)
-                            seasonPalette != null -> seasonPalette.lightLensBg
-                            else -> Color(0xFFEFF6FF)
-                        }
-                    } else {
-                        Color.Transparent
+                        listOf(
+                            Triple(14.dp.toPx(), 10.dp.toPx(), Color(0x0B000000)),
+                            Triple(8.dp.toPx(), 7.dp.toPx(), Color(0x0E000000)),
+                            Triple(3.dp.toPx(), 4.dp.toPx(), Color(0x10000000)),
+                            Triple(0.5.dp.toPx(), 1.5.dp.toPx(), Color(0x0C000000))
+                        )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressScaleFeedback(tabInteraction, reduceMotion, pressedScale = 0.95f)
-                            .clip(lensShape)
-                            .then(
-                                if (item.selected) {
-                                    Modifier
-                                        .background(lensBg, lensShape)
-                                        .then(
-                                            if (isLite || !isDark) Modifier else Modifier.drawWithCache {
-                                                val activeGlow = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        blueGlow.copy(alpha = 0.30f),
-                                                        lavenderGlow.copy(alpha = 0.10f),
-                                                        Color.Transparent
-                                                    ),
-                                                    center = Offset(size.width / 2f, size.height * 0.28f),
-                                                    radius = size.maxDimension * 0.85f
+                    val glassSheen = Brush.verticalGradient(
+                        colors = if (isDark) {
+                            listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                Color.White.copy(alpha = 0.03f),
+                                Color(0xFF0A0E18).copy(alpha = 0.08f)
+                            )
+                        } else {
+                            listOf(
+                                Color.White.copy(alpha = 0.34f),
+                                Color.White.copy(alpha = 0.06f),
+                                Color.White.copy(alpha = 0.16f)
+                            )
+                        }
+                    )
+
+                    val topHighlightColor = if (isDark) {
+                        Color.White.copy(alpha = 0.32f)
+                    } else {
+                        Color.White.copy(alpha = 0.80f)
+                    }
+
+                    val insetStrokeWidth = 1.dp.toPx()
+                    val innerHighlightInset = 1.2.dp.toPx()
+                    val borderStrokeWidth = 1.dp.toPx()
+
+                    onDrawWithContent {
+                        // Soft layered ambient shadow resembling CSS 0 8px 32px rgba(0,0,0,0.12)
+                        shadowPasses.forEach { (spread, yOffset, color) ->
+                            val inflatedCorner = CornerRadius(pillRadius + spread, pillRadius + spread)
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(-spread, yOffset - spread * 0.45f),
+                                size = Size(size.width + spread * 2f, size.height + spread * 1.45f),
+                                cornerRadius = inflatedCorner
+                            )
+                        }
+                        // Translucent liquid glass fill
+                        drawRoundRect(
+                            color = dockFill,
+                            cornerRadius = corner
+                        )
+                        if (!isLite) {
+                            // Subtle optical glass sheen across the capsule
+                            drawRoundRect(
+                                brush = glassSheen,
+                                cornerRadius = corner
+                            )
+                            // Crisp top inset specular highlight (inset 0 1px 0 rgba(255,255,255,0.8))
+                            drawLine(
+                                color = topHighlightColor,
+                                start = Offset(pillRadius * 0.85f, innerHighlightInset),
+                                end = Offset(size.width - pillRadius * 0.85f, innerHighlightInset),
+                                strokeWidth = insetStrokeWidth
+                            )
+                            // Subtle inner bottom refraction rim
+                            drawLine(
+                                color = Color.White.copy(alpha = if (isDark) 0.10f else 0.35f),
+                                start = Offset(pillRadius * 0.95f, size.height - innerHighlightInset),
+                                end = Offset(size.width - pillRadius * 0.95f, size.height - innerHighlightInset),
+                                strokeWidth = 0.75.dp.toPx()
+                            )
+                        }
+                        // Render sliding glass lens + tab icons & labels above the capsule sheen
+                        drawContent()
+                        // Crisp 1dp inner glass border over the pill edge
+                        val halfStroke = borderStrokeWidth / 2f
+                        drawRoundRect(
+                            brush = outerRimBrush,
+                            topLeft = Offset(halfStroke, halfStroke),
+                            size = Size(size.width - borderStrokeWidth, size.height - borderStrokeWidth),
+                            cornerRadius = CornerRadius(
+                                (pillRadius - halfStroke).coerceAtLeast(0f),
+                                (pillRadius - halfStroke).coerceAtLeast(0f)
+                            ),
+                            style = Stroke(width = borderStrokeWidth)
+                        )
+                    }
+                }
+                .testTag("floating_glass_bottom_bar")
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(pillShape)
+                    .padding(horizontal = barInnerPadH, vertical = barInnerPadV)
+            ) {
+                val tabCount = items.size
+                val slotWidth = maxWidth / tabCount
+                val slotWidthPx = constraints.maxWidth.toFloat() / tabCount.toFloat()
+                val slotHeightPx = constraints.maxHeight.toFloat()
+
+                // Sliding glass "lens" pill behind the active tab
+                Box(
+                    modifier = Modifier
+                        .size(width = slotWidth, height = maxHeight)
+                        .graphicsLayer {
+                            translationX = animatedIndex * slotWidthPx
+                            scaleX = lensScaleX
+                            scaleY = lensScaleY
+                        }
+                        .drawWithCache {
+                            val lensRadius = size.height / 2f
+                            val lensCorner = CornerRadius(lensRadius, lensRadius)
+                            val lensShadowColor = if (isDark) {
+                                Color(0x28000000)
+                            } else {
+                                Color(0x14007AFF)
+                            }
+                            val lensTopHighlight = Color.White.copy(alpha = if (isDark) 0.42f else 0.86f)
+                            val strokeW = 0.9.dp.toPx()
+                            onDrawBehind {
+                                if (!isLite) {
+                                    // Subtle lifted drop shadow beneath the active glass lens
+                                    drawRoundRect(
+                                        color = lensShadowColor,
+                                        topLeft = Offset(0f, 1.8.dp.toPx()),
+                                        size = Size(size.width, size.height),
+                                        cornerRadius = lensCorner
+                                    )
+                                }
+                                drawRoundRect(
+                                    brush = lensFillBrush,
+                                    cornerRadius = lensCorner
+                                )
+                                drawRoundRect(
+                                    brush = lensRimBrush,
+                                    style = Stroke(width = strokeW),
+                                    cornerRadius = lensCorner
+                                )
+                                if (!isLite) {
+                                    // Top specular glint on the glass lens
+                                    drawLine(
+                                        color = lensTopHighlight,
+                                        start = Offset(lensRadius * 0.72f, strokeW * 1.15f),
+                                        end = Offset(size.width - lensRadius * 0.72f, strokeW * 1.15f),
+                                        strokeWidth = 0.85.dp.toPx()
+                                    )
+                                    // Subtle bottom internal light glow
+                                    if (slotHeightPx > 0f) {
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    activeColor.copy(alpha = if (isDark) 0.14f else 0.08f)
                                                 )
-                                                onDrawBehind { drawRect(brush = activeGlow) }
-                                            }
+                                            ),
+                                            cornerRadius = lensCorner
                                         )
-                                        .border(0.85.dp, lensRimBrush, lensShape)
-                                } else Modifier
-                            )
-                            .clickable(
-                                interactionSource = tabInteraction,
-                                indication = androidx.compose.material3.ripple(),
-                                onClick = item.onClick
-                            )
-                            .testTag("nav_tab_${item.route}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
-                                tint = contentColor,
-                                modifier = Modifier
-                                    .size(23.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
                                     }
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = contentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                                }
+                            }
+                        }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEach { item ->
+                        val tabInteraction = remember(item.route) { MutableInteractionSource() }
+                        val bounceScale = remember(item.route) { Animatable(1f) }
+                        val targetContentColor = if (item.selected) activeColor else inactiveColor
+                        val contentColor = if (reduceMotion) {
+                            targetContentColor
+                        } else {
+                            animateColorAsState(
+                                targetValue = targetContentColor,
+                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                label = "nav_item_color"
+                            ).value
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(pillShape)
+                                .clickable(
+                                    interactionSource = tabInteraction,
+                                    indication = null,
+                                    onClick = {
+                                        // Light haptic feedback (native equivalent of navigator.vibrate(10))
+                                        val performed = runCatching {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }.getOrDefault(false)
+                                        if (!performed) {
+                                            runCatching {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+
+                                        if (!reduceMotion) {
+                                            scope.launch {
+                                                bounceScale.snapTo(0.90f)
+                                                bounceScale.animateTo(
+                                                    targetValue = 1f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.42f,
+                                                        stiffness = 480f
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        item.onClick()
+                                    }
+                                )
+                                .testTag("nav_tab_${item.route}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .padding(horizontal = 2.dp)
+                                    .graphicsLayer {
+                                        scaleX = bounceScale.value
+                                        scaleY = bounceScale.value
+                                    }
+                            ) {
+                                Icon(
+                                    imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.label,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                                Spacer(Modifier.height(2.5.dp))
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = contentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
