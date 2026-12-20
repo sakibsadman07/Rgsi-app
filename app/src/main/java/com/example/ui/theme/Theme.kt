@@ -182,9 +182,18 @@ fun RgsiAppTheme(
     val isLiteMode = preferences.performanceMode == PerformanceMode.LITE ||
         (preferences.performanceMode == PerformanceMode.AUTO && isLowRam)
     val reduceMotion = isLiteMode || systemReducedMotion
-    val detectedSeason = remember(localDateKey, preferences.winterThemeEnabled, isLiteMode) {
-        if (!preferences.winterThemeEnabled || isLiteMode) AppSeason.NONE
-        else RajshahiSeasonCalendar.currentLocalSeason()
+    val detectedSeason = remember(
+        localDateKey,
+        preferences.winterThemeEnabled,
+        isLiteMode,
+        preferences.ramadanConfig
+    ) {
+        resolveEffectiveSeason(
+            timeMillis = System.currentTimeMillis(),
+            seasonalEnabled = preferences.winterThemeEnabled,
+            isLiteMode = isLiteMode,
+            ramadanConfig = preferences.ramadanConfig
+        )
     }
     val accentGradient = remember(
         basePrimary,

@@ -301,6 +301,10 @@ class RgsiViewModel(
         viewModelScope.launch { prefsRepo.setWinterThemeEnabled(enabled) }
     }
 
+    fun setRamadanConfig(config: com.example.ui.theme.RamadanConfig) {
+        viewModelScope.launch { prefsRepo.setRamadanConfig(config) }
+    }
+
     fun setUiScale(scale: Float) {
         viewModelScope.launch { prefsRepo.setUiScale(scale) }
     }

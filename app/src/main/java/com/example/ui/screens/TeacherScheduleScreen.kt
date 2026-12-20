@@ -752,6 +752,7 @@ private fun TeacherClassCard(
         accentColor = subjectColor,
         isLive = isLive,
         isMuted = isFinished,
+        isFinished = isFinished,
         onClick = if (hasExpandableDetails) ({ expanded = !expanded }) else null,
         onClickLabel = if (hasExpandableDetails) strings.lpgTapForDetails else null,
         modifier = Modifier.testTag("teacher_class_card_${merged.key}"),

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.LocalFlorist
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
@@ -212,14 +213,16 @@ fun HomeScreen(
                                 }
                             }
                     )
-                    if (seasonPalette?.season == com.example.ui.theme.AppSeason.WINTER && !accent.reduceMotion) {
+                    if ((seasonPalette?.season == com.example.ui.theme.AppSeason.WINTER ||
+                            seasonPalette?.season == com.example.ui.theme.AppSeason.RAMADAN) && !accent.reduceMotion
+                    ) {
                         com.example.ui.components.SeasonalBackdropEffect(
-                            season = com.example.ui.theme.AppSeason.WINTER,
+                            season = seasonPalette.season,
                             isDark = true,
                             isLiteMode = accent.isLiteMode,
                             reduceMotion = accent.reduceMotion,
                             modifier = Modifier.matchParentSize(),
-                            maxParticles = 12
+                            maxParticles = if (seasonPalette.season == com.example.ui.theme.AppSeason.RAMADAN) 10 else 12
                         )
                     }
                 }
@@ -303,6 +306,7 @@ fun HomeScreen(
                             com.example.ui.theme.AppSeason.MONSOON -> Icons.Outlined.WaterDrop
                             com.example.ui.theme.AppSeason.AUTUMN -> Icons.Outlined.Cloud
                             com.example.ui.theme.AppSeason.LATE_AUTUMN -> Icons.Outlined.WbTwilight
+                            com.example.ui.theme.AppSeason.RAMADAN -> Icons.Outlined.NightsStay
                             com.example.ui.theme.AppSeason.NONE -> Icons.Outlined.AcUnit
                         }
                         Row(

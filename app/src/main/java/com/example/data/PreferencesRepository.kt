@@ -45,6 +45,10 @@ class PreferencesRepository(private val context: Context) : com.example.notifica
         val SELECTED_TEACHER_ABBR = stringPreferencesKey("selected_teacher_abbr")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val WINTER_THEME_ENABLED = booleanPreferencesKey("winter_theme_enabled")
+        val RAMADAN_MODE = stringPreferencesKey("ramadan_override_mode")
+        val RAMADAN_START_ISO = stringPreferencesKey("ramadan_start_iso")
+        val RAMADAN_END_ISO = stringPreferencesKey("ramadan_end_iso")
+        val RAMADAN_BD_OFFSET = intPreferencesKey("ramadan_bd_offset")
     }
 
     private val _storageError = MutableStateFlow<String?>(null)
@@ -86,7 +90,16 @@ class PreferencesRepository(private val context: Context) : com.example.notifica
                 selectedTeacherName = savedTeacherName,
                 selectedTeacherAbbr = savedTeacherAbbr,
                 setupCompleted = completed,
-                winterThemeEnabled = prefs[Keys.WINTER_THEME_ENABLED] ?: true
+                winterThemeEnabled = prefs[Keys.WINTER_THEME_ENABLED] ?: true,
+                ramadanConfig = com.example.ui.theme.RamadanConfig(
+                    mode = com.example.ui.theme.RamadanOverrideMode.fromKey(prefs[Keys.RAMADAN_MODE]),
+                    startDateIso = prefs[Keys.RAMADAN_START_ISO].orEmpty(),
+                    endDateIso = prefs[Keys.RAMADAN_END_ISO].orEmpty(),
+                    bangladeshDayOffset = (prefs[Keys.RAMADAN_BD_OFFSET] ?: 1).coerceIn(
+                        com.example.ui.theme.RamadanCalendar.MIN_DAY_OFFSET,
+                        com.example.ui.theme.RamadanCalendar.MAX_DAY_OFFSET
+                    )
+                )
             )
         }
 
@@ -104,6 +117,18 @@ class PreferencesRepository(private val context: Context) : com.example.notifica
 
     suspend fun setWinterThemeEnabled(enabled: Boolean) {
         safeEdit("setWinterThemeEnabled") { it[Keys.WINTER_THEME_ENABLED] = enabled }
+    }
+
+    suspend fun setRamadanConfig(config: com.example.ui.theme.RamadanConfig): Result<Unit> {
+        return safeEdit("setRamadanConfig") { prefs ->
+            prefs[Keys.RAMADAN_MODE] = config.mode.key
+            prefs[Keys.RAMADAN_START_ISO] = config.startDateIso.trim()
+            prefs[Keys.RAMADAN_END_ISO] = config.endDateIso.trim()
+            prefs[Keys.RAMADAN_BD_OFFSET] = config.bangladeshDayOffset.coerceIn(
+                com.example.ui.theme.RamadanCalendar.MIN_DAY_OFFSET,
+                com.example.ui.theme.RamadanCalendar.MAX_DAY_OFFSET
+            )
+        }
     }
 
     suspend fun setSwatchIndex(index: Int) {

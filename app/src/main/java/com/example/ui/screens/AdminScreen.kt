@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -39,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -106,11 +108,13 @@ fun AdminScreen(
     onDeleteExam: (String) -> Unit,
     onSaveNotice: (NoticeEntry, Boolean, () -> Unit) -> Unit,
     onToggleNoticePin: (String, Boolean) -> Unit,
-    onDeleteNotice: (String) -> Unit
+    onDeleteNotice: (String) -> Unit,
+    ramadanConfig: com.example.ui.theme.RamadanConfig = com.example.ui.theme.RamadanConfig(),
+    onSaveRamadanConfig: (com.example.ui.theme.RamadanConfig) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
-    // 0 = Routine, 1 = Exams, 2 = Notices, 3 = Teachers, 4 = Departments
+    // 0 = Routine, 1 = Exams, 2 = Notices, 3 = Teachers, 4 = Departments, 5 = Theme / Ramadan
     var sectionIndex by remember { mutableIntStateOf(0) }
     var editingRoutine by remember { mutableStateOf<Pair<RoutineEntry?, Boolean>?>(null) }
     var editingSharedLpgRoutine by remember { mutableStateOf<Pair<MergedRoutineClass?, Boolean>?>(null) }
@@ -258,29 +262,40 @@ fun AdminScreen(
                             modifier = Modifier.testTag("admin_tab_departments")
                         )
                     }
+                    item {
+                        FilterChip(
+                            selected = sectionIndex == 5,
+                            onClick = { sectionIndex = 5 },
+                            label = { Text(strings.adminTabTheme) },
+                            colors = chipColors,
+                            modifier = Modifier.testTag("admin_tab_theme")
+                        )
+                    }
                 }
 
-                Button(
-                    onClick = {
-                        when (sectionIndex) {
-                            0 -> if (activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID) {
-                                editingSharedLpgRoutine = null to false
-                            } else {
-                                editingRoutine = null to false
+                if (sectionIndex != 5) {
+                    Button(
+                        onClick = {
+                            when (sectionIndex) {
+                                0 -> if (activeDeptFilterId == DefaultScheduleData.LPG_SHARED_FILTER_ID) {
+                                    editingSharedLpgRoutine = null to false
+                                } else {
+                                    editingRoutine = null to false
+                                }
+                                1 -> editingExam = null to false
+                                2 -> editingNotice = null to false
+                                3 -> editingTeacher = null to false
+                                else -> editingDepartment = null to false
                             }
-                            1 -> editingExam = null to false
-                            2 -> editingNotice = null to false
-                            3 -> editingTeacher = null to false
-                            else -> editingDepartment = null to false
-                        }
-                    },
-                    enabled = !isMutating,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("admin_add_button")
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = strings.add, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.add, style = MaterialTheme.typography.labelMedium)
+                        },
+                        enabled = !isMutating,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("admin_add_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = strings.add, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(strings.add, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
 
@@ -551,7 +566,7 @@ fun AdminScreen(
                     }
                 }
 
-                else -> {
+                4 -> {
                     val deptCloudIds = deptSnap?.cloudIds.orEmpty()
                     items(allDepartments, key = { "adm_d_${it.id}" }) { dept ->
                         val isDeptCloud = dept.id in deptCloudIds
@@ -571,6 +586,15 @@ fun AdminScreen(
                             onToggleActive = { next -> onToggleDepartmentActive(dept.id, next) },
                             onEdit = { editingDepartment = dept to isDeptCloud },
                             onDelete = if (isDeptCloud) ({ onDeleteDepartment(dept.id) }) else null
+                        )
+                    }
+                }
+                5 -> {
+                    item(key = "adm_ramadan_override_card") {
+                        AdminRamadanOverrideCard(
+                            config = ramadanConfig,
+                            strings = strings,
+                            onSave = onSaveRamadanConfig
                         )
                     }
                 }
@@ -1069,6 +1093,240 @@ private fun AdminLpgSharedBannerCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminRamadanOverrideCard(
+    config: com.example.ui.theme.RamadanConfig,
+    strings: AppStrings,
+    onSave: (com.example.ui.theme.RamadanConfig) -> Unit
+) {
+    var mode by remember(config) { mutableStateOf(config.mode) }
+    var startIso by remember(config) { mutableStateOf(config.startDateIso) }
+    var endIso by remember(config) { mutableStateOf(config.endDateIso) }
+    var dayOffset by remember(config) { mutableIntStateOf(config.bangladeshDayOffset) }
+    var validationError by remember { mutableStateOf(false) }
+
+    val resolution = remember(mode, startIso, endIso, dayOffset) {
+        com.example.ui.theme.RamadanCalendar.resolveFromMillis(
+            timeMillis = System.currentTimeMillis(),
+            config = com.example.ui.theme.RamadanConfig(
+                mode = mode,
+                startDateIso = startIso.trim(),
+                endDateIso = endIso.trim(),
+                bangladeshDayOffset = dayOffset
+            )
+        )
+    }
+    val sourceText = when (resolution.source) {
+        "admin_override" -> strings.ramadanSourceOverride
+        "admin_off" -> strings.ramadanSourceOff
+        else -> strings.ramadanSourceAuto
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_ramadan_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.NightsStay,
+                    contentDescription = strings.ramadanOverrideTitle,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.ramadanOverrideTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = strings.ramadanOverrideDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (resolution.isActive) strings.ramadanStatusActive else strings.ramadanStatusInactive,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (resolution.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = sourceText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = mode == com.example.ui.theme.RamadanOverrideMode.AUTO,
+                    onClick = {
+                        mode = com.example.ui.theme.RamadanOverrideMode.AUTO
+                        validationError = false
+                    },
+                    label = { Text(strings.ramadanModeAuto) },
+                    modifier = Modifier.testTag("ramadan_mode_auto")
+                )
+                FilterChip(
+                    selected = mode == com.example.ui.theme.RamadanOverrideMode.CUSTOM_RANGE,
+                    onClick = {
+                        mode = com.example.ui.theme.RamadanOverrideMode.CUSTOM_RANGE
+                        validationError = false
+                    },
+                    label = { Text(strings.ramadanModeCustom) },
+                    modifier = Modifier.testTag("ramadan_mode_custom")
+                )
+                FilterChip(
+                    selected = mode == com.example.ui.theme.RamadanOverrideMode.OFF,
+                    onClick = {
+                        mode = com.example.ui.theme.RamadanOverrideMode.OFF
+                        validationError = false
+                    },
+                    label = { Text(strings.ramadanModeOff) },
+                    modifier = Modifier.testTag("ramadan_mode_off")
+                )
+            }
+
+            when (mode) {
+                com.example.ui.theme.RamadanOverrideMode.AUTO -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = strings.ramadanOffsetLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(-1, 0, 1, 2).forEach { offset ->
+                                FilterChip(
+                                    selected = dayOffset == offset,
+                                    onClick = { dayOffset = offset },
+                                    label = {
+                                        val label = if (offset > 0) "+$offset" else offset.toString()
+                                        Text(LocaleUtils.localizeDigits(label, strings.lang))
+                                    },
+                                    modifier = Modifier.testTag("ramadan_offset_$offset")
+                                )
+                            }
+                        }
+                    }
+                }
+                com.example.ui.theme.RamadanOverrideMode.CUSTOM_RANGE -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = startIso,
+                            onValueChange = {
+                                startIso = it
+                                validationError = false
+                            },
+                            label = { Text(strings.ramadanStartDateLabel) },
+                            placeholder = { Text("2026-02-19") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ramadan_start_input")
+                        )
+                        OutlinedTextField(
+                            value = endIso,
+                            onValueChange = {
+                                endIso = it
+                                validationError = false
+                            },
+                            label = { Text(strings.ramadanEndDateLabel) },
+                            placeholder = { Text("2026-03-20") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ramadan_end_input")
+                        )
+                        if (validationError) {
+                            Text(
+                                text = strings.ramadanInvalidRange,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+                com.example.ui.theme.RamadanOverrideMode.OFF -> Unit
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        mode = com.example.ui.theme.RamadanOverrideMode.AUTO
+                        startIso = ""
+                        endIso = ""
+                        dayOffset = 1
+                        validationError = false
+                        onSave(com.example.ui.theme.RamadanConfig())
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("ramadan_reset_button")
+                ) {
+                    Text(strings.ramadanResetBtn)
+                }
+                Button(
+                    onClick = {
+                        if (mode == com.example.ui.theme.RamadanOverrideMode.CUSTOM_RANGE &&
+                            !com.example.ui.theme.RamadanCalendar.isValidCustomRange(startIso, endIso)
+                        ) {
+                            validationError = true
+                            return@Button
+                        }
+                        validationError = false
+                        onSave(
+                            com.example.ui.theme.RamadanConfig(
+                                mode = mode,
+                                startDateIso = startIso.trim(),
+                                endDateIso = endIso.trim(),
+                                bangladeshDayOffset = dayOffset
+                            )
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("ramadan_save_button")
+                ) {
+                    Text(strings.ramadanSaveBtn)
                 }
             }
         }

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.LocalFlorist
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
@@ -340,7 +341,12 @@ fun SettingsSheet(
             val settingsAccent = com.example.ui.theme.LocalAccentGradient.current
             val activeSeasonPalette = if (preferences.winterThemeEnabled && !settingsAccent.isLiteMode) {
                 com.example.ui.theme.seasonalPaletteFor(
-                    com.example.ui.theme.RajshahiSeasonCalendar.currentLocalSeason(),
+                    com.example.ui.theme.resolveEffectiveSeason(
+                        timeMillis = System.currentTimeMillis(),
+                        seasonalEnabled = true,
+                        isLiteMode = false,
+                        ramadanConfig = preferences.ramadanConfig
+                    ),
                     settingsAccent.isDark
                 )
             } else null
@@ -351,6 +357,7 @@ fun SettingsSheet(
                 com.example.ui.theme.AppSeason.MONSOON -> Icons.Outlined.WaterDrop
                 com.example.ui.theme.AppSeason.AUTUMN -> Icons.Outlined.Cloud
                 com.example.ui.theme.AppSeason.LATE_AUTUMN -> Icons.Outlined.WbTwilight
+                com.example.ui.theme.AppSeason.RAMADAN -> Icons.Outlined.NightsStay
                 else -> Icons.Outlined.AcUnit
             }
             Row(

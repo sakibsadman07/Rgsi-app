@@ -79,6 +79,7 @@ fun SeasonalBackdropEffect(
                     AppSeason.SPRING -> 15f
                     AppSeason.SUMMER -> 10f
                     AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 14f
+                    AppSeason.RAMADAN -> 8f
                     AppSeason.NONE -> 12f
                 }
                 while (true) {
@@ -120,6 +121,7 @@ fun SeasonalBackdropEffect(
                 AppSeason.SUMMER -> drawSummerGlow(p, twoPi, isDark)
                 AppSeason.AUTUMN -> drawLeaves(particles, p, twoPi, isDark, isLateAutumn = false, path = leafPath)
                 AppSeason.LATE_AUTUMN -> drawLeaves(particles, p, twoPi, isDark, isLateAutumn = true, path = leafPath)
+                AppSeason.RAMADAN -> drawRamadanSky(particles, p, twoPi, isDark)
                 AppSeason.NONE -> Unit
             }
         }
@@ -135,6 +137,7 @@ private fun buildParticlesFor(season: AppSeason, maxParticles: Int? = null): Lis
         AppSeason.MONSOON -> 18
         AppSeason.SUMMER -> 0
         AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 10
+        AppSeason.RAMADAN -> 14
         AppSeason.NONE -> 0
     }
     val count = if (maxParticles != null) minOf(defaultCount, maxParticles) else defaultCount
@@ -147,6 +150,7 @@ private fun buildParticlesFor(season: AppSeason, maxParticles: Int? = null): Lis
                 AppSeason.SPRING -> 5.0f + rng.nextFloat() * 2.8f
                 AppSeason.MONSOON -> 18f + rng.nextFloat() * 14f
                 AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 6.2f + rng.nextFloat() * 3.0f
+                AppSeason.RAMADAN -> 1.8f + rng.nextFloat() * 1.8f
                 else -> 3f
             },
             speedFactor = when (season) {
@@ -371,6 +375,61 @@ private fun DrawScope.drawLeaves(
             drawPath(
                 path = path,
                 color = color.copy(alpha = baseAlpha * leaf.alphaFactor * fade)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawRamadanSky(
+    particles: List<SeasonalParticle>,
+    phase: Float,
+    twoPi: Float,
+    isDark: Boolean
+) {
+    val goldColor = if (isDark) Color(0xFFE6C67A) else Color(0xFFB45309)
+    val starColor = if (isDark) Color(0xFFFEF3C7) else Color(0xFF1E3A5F)
+    val baseAlpha = if (isDark) 0.42f else 0.16f
+
+    // Calm night-sky glow tucked softly in the upper corner
+    val glowCenter = Offset(size.width * 0.84f, size.height * 0.10f)
+    val glowRadius = size.minDimension * 0.56f
+    val breath = 0.78f + 0.22f * sin(phase * twoPi)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                goldColor.copy(alpha = (if (isDark) 0.10f else 0.06f) * breath),
+                Color.Transparent
+            ),
+            center = glowCenter,
+            radius = glowRadius
+        ),
+        radius = glowRadius,
+        center = glowCenter
+    )
+
+    // Delicate twinkling pinpoint stars & subtle warm lantern glints in upper sky band
+    particles.forEach { star ->
+        val x = star.xFraction * size.width
+        val y = (0.04f + star.yOffset * 0.62f) * size.height
+        val twinkle = 0.35f + 0.65f * (0.5f + 0.5f * sin((phase + star.swayPhase) * twoPi))
+        val radius = star.sizeDp.dp.toPx() * 0.5f
+        val alpha = (baseAlpha * star.alphaFactor * twinkle).coerceIn(0f, 0.75f)
+        if (star.variant == 0) {
+            drawCircle(
+                color = goldColor.copy(alpha = alpha * 0.28f),
+                radius = radius * 2.6f,
+                center = Offset(x, y)
+            )
+            drawCircle(
+                color = goldColor.copy(alpha = alpha),
+                radius = radius,
+                center = Offset(x, y)
+            )
+        } else {
+            drawCircle(
+                color = starColor.copy(alpha = alpha),
+                radius = radius,
+                center = Offset(x, y)
             )
         }
     }

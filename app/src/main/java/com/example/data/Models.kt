@@ -133,7 +133,8 @@ data class UserPreferences(
     val selectedTeacherName: String? = null,
     val selectedTeacherAbbr: String? = null,
     val setupCompleted: Boolean = false,
-    val winterThemeEnabled: Boolean = true
+    val winterThemeEnabled: Boolean = true,
+    val ramadanConfig: com.example.ui.theme.RamadanConfig = com.example.ui.theme.RamadanConfig()
 )
 
 @Immutable

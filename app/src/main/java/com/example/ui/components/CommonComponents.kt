@@ -441,6 +441,7 @@ fun RoutinePeriodCard(
         CompactScheduleCardShell(
             accentColor = null,
             isMuted = isFinished,
+            isFinished = isFinished,
             modifier = modifier.testTag("free_period_card_${entry.id}"),
             horizontalPadding = 16.dp,
             verticalPadding = 12.dp,
@@ -491,6 +492,7 @@ fun RoutinePeriodCard(
         accentColor = subjectColor,
         isLive = isLive,
         isMuted = isFinished,
+        isFinished = isFinished,
         onClick = if (entry.isCombined) ({ expanded = !expanded }) else null,
         onClickLabel = if (entry.isCombined) strings.combinedBreakdown else null,
         modifier = modifier.testTag("routine_card_${entry.id}"),

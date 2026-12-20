@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,10 +41,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.example.data.ClassStatus
 import com.example.ui.theme.FeaturedGlassCardShape
 import com.example.ui.theme.FrostedCardShape
@@ -214,8 +226,345 @@ fun Modifier.topAccentIndicator(
 }
 
 /**
+ * Subtle, season-matched treatment painted strictly behind finished-class cards.
+ * - Winter: frosted/icy crystalline veil, diagonal frost sheen & tiny corner crystal.
+ * - Summer: calm, restrained sunlit amber-cream corner glow (no flames or overheating colors).
+ * - Monsoon: soft misty aqua sheen with faint diagonal rain glints.
+ * - Spring: whisper-light blossom tint with delicate corner petals.
+ * - Autumn / Late Autumn: airy clear/golden mist with a faint leaf accent.
+ * - Ramadan: calm twilight-indigo/gold wash with minimal crescent moon & stars.
+ *
+ * Uses only DrawScope gradients/opacity (no heavy blur or continuous loops).
+ */
+private fun Modifier.finishedClassSeasonalFinish(
+    season: AppSeason,
+    progress: Float,
+    isDark: Boolean,
+    isLiteMode: Boolean
+): Modifier {
+    if (isLiteMode || season == AppSeason.NONE || progress <= 0.01f) return this
+    return drawWithCache {
+        val w = size.width
+        val h = size.height
+        val leafPath = Path()
+        val crescentPath = Path()
+        val frostBrush = when (season) {
+            AppSeason.WINTER -> Brush.linearGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFFBAE6FD).copy(alpha = 0.14f * progress),
+                        Color(0xFF7DD3FC).copy(alpha = 0.06f * progress),
+                        Color(0xFFE0F2FE).copy(alpha = 0.09f * progress)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFE0F2FE).copy(alpha = 0.72f * progress),
+                        Color(0xFFF0F9FF).copy(alpha = 0.56f * progress),
+                        Color(0xFFBAE6FD).copy(alpha = 0.34f * progress)
+                    )
+                },
+                start = Offset.Zero,
+                end = Offset(w, h)
+            )
+            AppSeason.SUMMER -> Brush.radialGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFFFDE68A).copy(alpha = 0.13f * progress),
+                        Color(0xFFFCD34D).copy(alpha = 0.04f * progress),
+                        Color.Transparent
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFFEF3C7).copy(alpha = 0.62f * progress),
+                        Color(0xFFFFFBEB).copy(alpha = 0.28f * progress),
+                        Color.Transparent
+                    )
+                },
+                center = Offset(w * 0.90f, h * 0.16f),
+                radius = maxOf(w, h) * 0.68f
+            )
+            AppSeason.MONSOON -> Brush.linearGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.09f * progress),
+                        Color(0xFF0EA5E9).copy(alpha = 0.04f * progress),
+                        Color(0xFF64748B).copy(alpha = 0.07f * progress)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFE0F2FE).copy(alpha = 0.48f * progress),
+                        Color(0xFFF1F5F9).copy(alpha = 0.34f * progress),
+                        Color(0xFFBAE6FD).copy(alpha = 0.20f * progress)
+                    )
+                },
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+            AppSeason.SPRING -> Brush.radialGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFFF9A8D4).copy(alpha = 0.10f * progress),
+                        Color(0xFFC4B5FD).copy(alpha = 0.03f * progress),
+                        Color.Transparent
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFFCE7F3).copy(alpha = 0.56f * progress),
+                        Color(0xFFFFF7ED).copy(alpha = 0.20f * progress),
+                        Color.Transparent
+                    )
+                },
+                center = Offset(w * 0.88f, h * 0.22f),
+                radius = maxOf(w, h) * 0.62f
+            )
+            AppSeason.AUTUMN -> Brush.linearGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFF93C5FD).copy(alpha = 0.09f * progress),
+                        Color.Transparent,
+                        Color(0xFFC7D2FE).copy(alpha = 0.05f * progress)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFEFF6FF).copy(alpha = 0.56f * progress),
+                        Color(0xFFF8FAFC).copy(alpha = 0.24f * progress),
+                        Color.Transparent
+                    )
+                },
+                start = Offset(w, 0f),
+                end = Offset(0f, h)
+            )
+            AppSeason.LATE_AUTUMN -> Brush.radialGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFFFDE68A).copy(alpha = 0.09f * progress),
+                        Color(0xFF94A3B8).copy(alpha = 0.03f * progress),
+                        Color.Transparent
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFFEF9C3).copy(alpha = 0.45f * progress),
+                        Color(0xFFFDFBF4).copy(alpha = 0.20f * progress),
+                        Color.Transparent
+                    )
+                },
+                center = Offset(w * 0.86f, h * 0.20f),
+                radius = maxOf(w, h) * 0.62f
+            )
+            AppSeason.RAMADAN -> Brush.linearGradient(
+                colors = if (isDark) {
+                    listOf(
+                        Color(0xFF1E3A5F).copy(alpha = 0.34f * progress),
+                        Color(0xFF12233E).copy(alpha = 0.16f * progress),
+                        Color(0xFFE6C67A).copy(alpha = 0.07f * progress)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFFEEF2FF).copy(alpha = 0.56f * progress),
+                        Color(0xFFF8FAFC).copy(alpha = 0.30f * progress),
+                        Color(0xFFFEF3C7).copy(alpha = 0.36f * progress)
+                    )
+                },
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+            AppSeason.NONE -> null
+        }
+
+        // Subtle Winter diagonal crystalline sheen band
+        val winterSheen = if (season == AppSeason.WINTER) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = (if (isDark) 0.10f else 0.48f) * progress),
+                    Color.Transparent
+                ),
+                start = Offset(w * 0.35f, 0f),
+                end = Offset(w * 0.72f, h)
+            )
+        } else null
+
+        val topEdgeTint = when (season) {
+            AppSeason.WINTER -> Color(if (isDark) 0xFFBAE6FD else 0xFF7DD3FC).copy(alpha = 0.45f * progress)
+            AppSeason.SUMMER -> Color(if (isDark) 0xFFFDE68A else 0xFFF59E0B).copy(alpha = 0.28f * progress)
+            AppSeason.MONSOON -> Color(if (isDark) 0xFF7DD3FC else 0xFF0284C7).copy(alpha = 0.25f * progress)
+            AppSeason.SPRING -> Color(if (isDark) 0xFFF9A8D4 else 0xFFEC4899).copy(alpha = 0.22f * progress)
+            AppSeason.AUTUMN -> Color(if (isDark) 0xFF93C5FD else 0xFF38BDF8).copy(alpha = 0.24f * progress)
+            AppSeason.LATE_AUTUMN -> Color(if (isDark) 0xFFFDE68A else 0xFFD97706).copy(alpha = 0.24f * progress)
+            AppSeason.RAMADAN -> Color(if (isDark) 0xFFE6C67A else 0xFFB45309).copy(alpha = 0.32f * progress)
+            AppSeason.NONE -> Color.Transparent
+        }
+
+        val crystalStroke = 1.dp.toPx()
+        val motifCenter = Offset(w - 22.dp.toPx(), h - 18.dp.toPx())
+
+        // Precompute clean leaf path for Autumn / Late Autumn
+        if (season == AppSeason.AUTUMN || season == AppSeason.LATE_AUTUMN) {
+            val r = 7.dp.toPx()
+            leafPath.moveTo(0f, -r)
+            leafPath.quadraticTo(r * 0.85f, -r * 0.1f, 0f, r)
+            leafPath.quadraticTo(-r * 0.85f, -r * 0.1f, 0f, -r)
+            leafPath.close()
+        }
+
+        // Precompute minimal crescent moon silhouette for Ramadan (no saveLayer needed)
+        if (season == AppSeason.RAMADAN) {
+            val outerR = 7.5.dp.toPx()
+            val innerR = 6.2.dp.toPx()
+            val cx = motifCenter.x
+            val cy = motifCenter.y - 2.dp.toPx()
+            val pathOuter = Path().apply {
+                addOval(androidx.compose.ui.geometry.Rect(cx - outerR, cy - outerR, cx + outerR, cy + outerR))
+            }
+            val pathCut = Path().apply {
+                val shiftX = outerR * 0.42f
+                val shiftY = -outerR * 0.22f
+                addOval(
+                    androidx.compose.ui.geometry.Rect(
+                        cx + shiftX - innerR,
+                        cy + shiftY - innerR,
+                        cx + shiftX + innerR,
+                        cy + shiftY + innerR
+                    )
+                )
+            }
+            crescentPath.op(pathOuter, pathCut, androidx.compose.ui.graphics.PathOperation.Difference)
+        }
+
+        onDrawBehind {
+            if (frostBrush != null) {
+                drawRect(brush = frostBrush)
+            }
+            if (winterSheen != null) {
+                drawRect(brush = winterSheen)
+            }
+            // Delicate hairline highlight right below the top accent strip
+            drawLine(
+                color = topEdgeTint,
+                start = Offset(0f, 3.dp.toPx()),
+                end = Offset(w, 3.dp.toPx()),
+                strokeWidth = 0.85.dp.toPx()
+            )
+            when (season) {
+                AppSeason.WINTER -> drawFinishedFrostMotif(
+                    center = motifCenter,
+                    radius = 7.5.dp.toPx(),
+                    color = Color(if (isDark) 0xFFE0F2FE else 0xFF38BDF8).copy(alpha = (if (isDark) 0.34f else 0.42f) * progress),
+                    stroke = crystalStroke
+                )
+                AppSeason.MONSOON -> {
+                    val streakColor = Color(if (isDark) 0xFFBAE6FD else 0xFF0284C7)
+                        .copy(alpha = (if (isDark) 0.14f else 0.15f) * progress)
+                    val sStroke = 1.dp.toPx()
+                    listOf(0.76f, 0.83f, 0.90f, 0.95f).forEachIndexed { idx, xFrac ->
+                        val topX = w * xFrac
+                        val topY = h * (0.14f + (idx % 2) * 0.18f)
+                        drawLine(
+                            color = streakColor,
+                            start = Offset(topX, topY),
+                            end = Offset(topX - 8.dp.toPx(), topY + 22.dp.toPx()),
+                            strokeWidth = sStroke,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+                AppSeason.SPRING -> {
+                    val petalColor = Color(if (isDark) 0xFFFBCFE8 else 0xFFF472B6)
+                        .copy(alpha = (if (isDark) 0.24f else 0.30f) * progress)
+                    rotate(degrees = -24f, pivot = motifCenter) {
+                        drawOval(
+                            color = petalColor,
+                            topLeft = Offset(motifCenter.x - 5.5.dp.toPx(), motifCenter.y - 3.dp.toPx()),
+                            size = Size(11.dp.toPx(), 6.dp.toPx())
+                        )
+                    }
+                    val p2 = Offset(motifCenter.x - 13.dp.toPx(), motifCenter.y + 4.dp.toPx())
+                    rotate(degrees = 22f, pivot = p2) {
+                        drawOval(
+                            color = petalColor.copy(alpha = petalColor.alpha * 0.72f),
+                            topLeft = Offset(p2.x - 4.dp.toPx(), p2.y - 2.2.dp.toPx()),
+                            size = Size(8.dp.toPx(), 4.4.dp.toPx())
+                        )
+                    }
+                }
+                AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> {
+                    val leafTint = if (season == AppSeason.AUTUMN) {
+                        Color(if (isDark) 0xFF93C5FD else 0xFF38BDF8)
+                    } else {
+                        Color(if (isDark) 0xFFFDE68A else 0xFFD97706)
+                    }.copy(alpha = (if (isDark) 0.26f else 0.30f) * progress)
+                    drawContext.canvas.save()
+                    drawContext.canvas.translate(motifCenter.x, motifCenter.y)
+                    drawContext.canvas.rotate(28f)
+                    drawPath(path = leafPath, color = leafTint)
+                    drawContext.canvas.restore()
+                }
+                AppSeason.RAMADAN -> {
+                    val gold = Color(if (isDark) 0xFFE6C67A else 0xFFB45309)
+                        .copy(alpha = (if (isDark) 0.38f else 0.34f) * progress)
+                    drawPath(path = crescentPath, color = gold)
+                    // Subtle pinpoint star accents
+                    drawCircle(
+                        color = gold.copy(alpha = gold.alpha * 0.90f),
+                        radius = 1.4.dp.toPx(),
+                        center = Offset(motifCenter.x + 7.dp.toPx(), motifCenter.y - 9.dp.toPx())
+                    )
+                    drawCircle(
+                        color = gold.copy(alpha = gold.alpha * 0.68f),
+                        radius = 1.0.dp.toPx(),
+                        center = Offset(motifCenter.x - 11.dp.toPx(), motifCenter.y - 6.dp.toPx())
+                    )
+                    // Minimal lantern diamond glint (subtle, respectful)
+                    val lCenter = Offset(motifCenter.x - 17.dp.toPx(), motifCenter.y + 3.dp.toPx())
+                    drawCircle(
+                        color = gold.copy(alpha = gold.alpha * 0.28f),
+                        radius = 4.2.dp.toPx(),
+                        center = lCenter
+                    )
+                    drawCircle(
+                        color = gold.copy(alpha = gold.alpha * 0.65f),
+                        radius = 1.3.dp.toPx(),
+                        center = lCenter
+                    )
+                }
+                AppSeason.SUMMER, AppSeason.NONE -> Unit
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawFinishedFrostMotif(
+    center: Offset,
+    radius: Float,
+    color: Color,
+    stroke: Float
+) {
+    val arm = radius
+    for (i in 0 until 3) {
+        val rad = (i * 60.0) * PI / 180.0
+        val dx = (cos(rad) * arm).toFloat()
+        val dy = (sin(rad) * arm).toFloat()
+        drawLine(
+            color = color,
+            start = Offset(center.x - dx, center.y - dy),
+            end = Offset(center.x + dx, center.y + dy),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+    drawCircle(
+        color = color.copy(alpha = color.alpha * 0.45f),
+        radius = radius * 0.36f,
+        center = center,
+        style = Stroke(width = stroke * 0.85f)
+    )
+}
+
+/**
  * Unified, proportionate card container shared across Home, Routine, Teacher, Calendar, Exams, and Notices.
  * Uses crisp solid white + soft shadow in Light Mode, and rich obsidian glass in Dark Mode.
+ * When [isFinished] is true on class cards, applies a gentle, season-matched treatment
+ * (frosted winter, calm sunlit summer, monsoon rain sheen, petal/leaf, or Ramadan night-sky accent).
  */
 @Composable
 fun CompactScheduleCardShell(
@@ -223,6 +572,7 @@ fun CompactScheduleCardShell(
     modifier: Modifier = Modifier,
     isLive: Boolean = false,
     isMuted: Boolean = false,
+    isFinished: Boolean = false,
     elevated: Boolean = false,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
@@ -232,15 +582,41 @@ fun CompactScheduleCardShell(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val accent = LocalAccentGradient.current
+    val activeSeason = if (isFinished && !accent.isLiteMode) accent.activeSeason else AppSeason.NONE
+    val finishedProgress by if (accent.reduceMotion || accent.isLiteMode) {
+        androidx.compose.runtime.rememberUpdatedState(if (activeSeason != AppSeason.NONE) 1f else 0f)
+    } else {
+        animateFloatAsState(
+            targetValue = if (activeSeason != AppSeason.NONE) 1f else 0f,
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            label = "finished_card_season_transition"
+        )
+    }
+    val seasonBorderHint = when (activeSeason) {
+        AppSeason.WINTER -> if (accent.isDark) Color(0xFFBAE6FD) else Color(0xFF38BDF8)
+        AppSeason.SUMMER -> if (accent.isDark) Color(0xFFFDE68A) else Color(0xFFF59E0B)
+        AppSeason.MONSOON -> if (accent.isDark) Color(0xFF7DD3FC) else Color(0xFF0284C7)
+        AppSeason.SPRING -> if (accent.isDark) Color(0xFFF9A8D4) else Color(0xFFEC4899)
+        AppSeason.AUTUMN -> if (accent.isDark) Color(0xFF93C5FD) else Color(0xFF38BDF8)
+        AppSeason.LATE_AUTUMN -> if (accent.isDark) Color(0xFFFDE68A) else Color(0xFFD97706)
+        AppSeason.RAMADAN -> if (accent.isDark) Color(0xFFE6C67A) else Color(0xFF1E3A5F)
+        AppSeason.NONE -> null
+    }
+
     val surfaceColor = remember(accent.isDark, accent.isLiteMode, elevated) {
         scheduleCardSurfaceColor(accent.isDark, accent.isLiteMode, elevated)
     }
-    val borderStroke = remember(accent.isDark, accent.isLiteMode, isLive) {
-        scheduleCardBorder(isDark = accent.isDark, isLiteMode = accent.isLiteMode, isLive = isLive)
+    val borderStroke = remember(accent.isDark, accent.isLiteMode, isLive, seasonBorderHint) {
+        scheduleCardBorder(
+            isDark = accent.isDark,
+            isLiteMode = accent.isLiteMode,
+            isLive = isLive,
+            accentHint = if (isLive) null else seasonBorderHint
+        )
     }
     val indicatorColor = when {
         accentColor == null -> null
-        isMuted -> accentColor.copy(alpha = 0.32f)
+        isMuted -> accentColor.copy(alpha = 0.34f)
         else -> accentColor.copy(alpha = if (accent.isDark) 0.78f else 0.76f)
     }
     val interactionSource = remember { MutableInteractionSource() }
@@ -277,7 +653,13 @@ fun CompactScheduleCardShell(
                     accentLineColor = indicatorColor,
                     accentLineHeight = 2.5.dp
                 )
-                .then(if (isMuted) Modifier.alpha(if (accent.isDark) 0.76f else 0.80f) else Modifier)
+                .finishedClassSeasonalFinish(
+                    season = if (isFinished) accent.activeSeason else AppSeason.NONE,
+                    progress = finishedProgress,
+                    isDark = accent.isDark,
+                    isLiteMode = accent.isLiteMode
+                )
+                .then(if (isMuted) Modifier.alpha(if (accent.isDark) 0.80f else 0.84f) else Modifier)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             content = content

@@ -1074,7 +1074,9 @@ private fun AuthenticatedAppShell(
                                             onDeleteExam = { id -> vm.deleteExam(id) },
                                             onSaveNotice = { e, isCloud, done -> vm.saveNotice(e, isCloud, done) },
                                             onToggleNoticePin = { id, pin -> vm.toggleNoticePin(id, pin) },
-                                            onDeleteNotice = { id -> vm.deleteNotice(id) }
+                                            onDeleteNotice = { id -> vm.deleteNotice(id) },
+                                            ramadanConfig = preferences.ramadanConfig,
+                                            onSaveRamadanConfig = { vm.setRamadanConfig(it) }
                                         )
                                     } else {
                                         HomeScreen(
