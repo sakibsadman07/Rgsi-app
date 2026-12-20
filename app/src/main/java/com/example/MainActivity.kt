@@ -203,32 +203,37 @@ private fun AppRoot() {
             return@RgsiAppTheme
         }
 
-        val user = currentUser
-        if (user == null) {
-            GuestAppShell(
-                preferences = preferences,
-                prefsRepo = prefsRepo,
-                availableUpdate = visibleBannerUpdate,
-                updateState = updateState,
-                onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
-                onCheckForUpdate = checkForUpdateNow,
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-            )
-        } else {
-            val uid = user.uid
-            key(uid) {
-                AuthenticatedAppShell(
-                    uid = uid,
-                    userEmail = user.email,
-                    initialPreferences = preferences,
+        Box(modifier = Modifier.fillMaxSize()) {
+            val user = currentUser
+            if (user == null) {
+                GuestAppShell(
+                    preferences = preferences,
                     prefsRepo = prefsRepo,
                     availableUpdate = visibleBannerUpdate,
                     updateState = updateState,
                     onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
                     onCheckForUpdate = checkForUpdateNow,
-                    onSignedOut = { currentUser = null }
+                    onAuthSuccess = { currentUser = Firebase.auth.currentUser }
                 )
+            } else {
+                val uid = user.uid
+                key(uid) {
+                    AuthenticatedAppShell(
+                        uid = uid,
+                        userEmail = user.email,
+                        initialPreferences = preferences,
+                        prefsRepo = prefsRepo,
+                        availableUpdate = visibleBannerUpdate,
+                        updateState = updateState,
+                        onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
+                        onCheckForUpdate = checkForUpdateNow,
+                        onSignedOut = { currentUser = null }
+                    )
+                }
             }
+            com.example.ui.components.WinterFrostCreepOverlay(
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         // Front-page automatic pop-up when a newer release APK is available
