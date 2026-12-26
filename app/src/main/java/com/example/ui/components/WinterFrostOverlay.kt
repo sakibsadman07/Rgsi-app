@@ -123,6 +123,7 @@ fun SeasonalFinishedCardHost(
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val ambientState = LocalAmbientMotionState.current
 
     var phase by remember { mutableStateOf(CardEffectPhase.CREEPING) }
     val currentPhase by rememberUpdatedState(phase)
@@ -221,11 +222,19 @@ fun SeasonalFinishedCardHost(
 
                 CardEffectPhase.SETTLED -> {
                     var lastNs = 0L
+                    var lastEmitNs = 0L
+                    val minEmitIntervalNs = 50_000_000L // ~20fps gentle edge shimmer (6x lighter than 120Hz)
                     while (isActive && phase == CardEffectPhase.SETTLED) {
                         androidx.compose.runtime.withFrameNanos { ns ->
-                            if (lastNs != 0L) {
-                                val dtSec = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                                animTime.floatValue = (animTime.floatValue + dtSec) % 100f
+                            if (!ambientState.isScrolling && !ambientState.isThrottledForJank) {
+                                if (lastNs != 0L && (lastEmitNs == 0L || (ns - lastEmitNs) >= minEmitIntervalNs)) {
+                                    val dtSec = ((ns - (if (lastEmitNs == 0L) lastNs else lastEmitNs)) / 1_000_000_000f)
+                                        .coerceIn(0f, 0.08f)
+                                    animTime.floatValue = (animTime.floatValue + dtSec) % 100f
+                                    lastEmitNs = ns
+                                }
+                            } else {
+                                lastEmitNs = ns
                             }
                             lastNs = ns
                         }

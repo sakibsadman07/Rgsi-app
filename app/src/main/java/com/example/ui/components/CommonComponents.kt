@@ -84,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -94,6 +95,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -226,7 +228,12 @@ fun RgsiPatternBackground(
     val orbColor = if (isDark) backgroundConfig.darkAmbientGlowColor else backgroundConfig.lightAmbientGlowColor
 
     val ambientState = remember { AmbientMotionState() }
-    val nestedScrollConn = remember(ambientState) {
+    val bgParallaxEnabled = !isLite && !reduceMotion && bgDrawableRes != null
+    val bgOverscanScale = 1.32f
+    val bgParallaxFactor = 0.50f
+    val containerHeightPx = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val bgScrollShiftPx = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val nestedScrollConn = remember(ambientState, bgParallaxEnabled) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(
                 available: Offset,
@@ -234,6 +241,24 @@ fun RgsiPatternBackground(
             ): Offset {
                 if (available.x != 0f || available.y != 0f) {
                     ambientState.markScrollActive()
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): Offset {
+                if (bgParallaxEnabled && consumed.y != 0f) {
+                    val h = containerHeightPx.floatValue
+                    if (h > 0f) {
+                        val maxShiftPx = h * (bgOverscanScale - 1f) * 0.5f
+                        // Move wallpaper along with the finger (scrolling down shifts image upward)
+                        bgScrollShiftPx.floatValue = (
+                            bgScrollShiftPx.floatValue + consumed.y * bgParallaxFactor
+                        ).coerceIn(-maxShiftPx * 1.55f, maxShiftPx * 0.45f)
+                    }
                 }
                 return Offset.Zero
             }
@@ -267,7 +292,9 @@ fun RgsiPatternBackground(
         if (!shouldAnimateAmbient) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             var lastFrameNs = 0L
+            var lastEmitNs = 0L
             var consecutiveSlowFrames = 0
+            val minEmitIntervalNs = 42_000_000L
             val cycleSeconds = 18f
             while (true) {
                 androidx.compose.runtime.withFrameNanos { frameNs ->
@@ -275,14 +302,23 @@ fun RgsiPatternBackground(
                         val dtMs = (frameNs - lastFrameNs) / 1_000_000f
                         if (dtMs in 42f..500f) {
                             consecutiveSlowFrames++
-                            if (consecutiveSlowFrames >= 6) {
+                            if (consecutiveSlowFrames >= 8) {
                                 ambientState.throttleAmbientForSession()
                             }
                         } else if (dtMs < 32f) {
                             consecutiveSlowFrames = 0
                         }
-                        val dtSec = (dtMs / 1000f).coerceIn(0f, 0.05f)
-                        driftPhase.floatValue = (driftPhase.floatValue + dtSec / cycleSeconds) % 1f
+                        if (lastEmitNs == 0L || (frameNs - lastEmitNs) >= minEmitIntervalNs) {
+                            val stepSec = if (lastEmitNs == 0L) {
+                                (dtMs / 1000f).coerceIn(0f, 0.05f)
+                            } else {
+                                ((frameNs - lastEmitNs) / 1_000_000_000f).coerceIn(0f, 0.08f)
+                            }
+                            driftPhase.floatValue = (driftPhase.floatValue + stepSec / cycleSeconds) % 1f
+                            lastEmitNs = frameNs
+                        }
+                    } else {
+                        lastEmitNs = frameNs
                     }
                     lastFrameNs = frameNs
                 }
@@ -305,33 +341,53 @@ fun RgsiPatternBackground(
                     .background(fallbackColor)
             )
             if (bgDrawableRes != null) {
-                Image(
-                    painter = painterResource(id = bgDrawableRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .drawWithCache {
-                            val leftEdgeScrim = if (isDark) {
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xFF04060D).copy(alpha = 0.50f),
-                                        Color(0xFF04060D).copy(alpha = 0.20f),
-                                        Color.Transparent
-                                    ),
-                                    startX = 0f,
-                                    endX = size.width * 0.58f
-                                )
-                            } else null
-                            onDrawWithContent {
-                                drawContent()
-                                drawRect(color = veilColor)
-                                if (leftEdgeScrim != null) {
-                                    drawRect(brush = leftEdgeScrim)
+                        .clipToBounds()
+                        .onSizeChanged { containerHeightPx.floatValue = it.height.toFloat() }
+                ) {
+                    Image(
+                        painter = painterResource(id = bgDrawableRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (bgParallaxEnabled) {
+                                    val maxShiftPx = size.height * (bgOverscanScale - 1f) * 0.5f
+                                    scaleX = bgOverscanScale
+                                    scaleY = bgOverscanScale
+                                    translationY = (maxShiftPx * 0.55f + bgScrollShiftPx.floatValue)
+                                        .coerceIn(-maxShiftPx, maxShiftPx)
                                 }
                             }
-                        }
-                )
+                    )
+                    // Keep contrast veil & left-edge dark scrim anchored smoothly over the scrolling wallpaper
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val leftEdgeScrim = if (isDark) {
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFF04060D).copy(alpha = 0.50f),
+                                            Color(0xFF04060D).copy(alpha = 0.20f),
+                                            Color.Transparent
+                                        ),
+                                        startX = 0f,
+                                        endX = size.width * 0.58f
+                                    )
+                                } else null
+                                onDrawBehind {
+                                    drawRect(color = veilColor)
+                                    if (leftEdgeScrim != null) {
+                                        drawRect(brush = leftEdgeScrim)
+                                    }
+                                }
+                            }
+                    )
+                }
             }
             // Automatic Rajshahi seasonal background wash (strictly static, cached, zero particles/blur).
             // Immediately switches when the local calendar crosses a season boundary; completely off in Lite mode or NONE.

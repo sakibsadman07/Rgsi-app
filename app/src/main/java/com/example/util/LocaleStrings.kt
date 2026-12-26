@@ -644,6 +644,7 @@ class AppStrings(val lang: AppLanguage) {
 
     // App Updates (GitHub Releases)
     val nextClassBadge = if (bn) "পরের ক্লাস" else "Next class"
+    val nextExamBadge = if (bn) "পরবর্তী পরীক্ষা" else "Next exam"
     val updateBannerTitle = if (bn) "নতুন আপডেট এসেছে" else "New update available"
     val updateDownloadBtn = if (bn) "আপডেট ডাউনলোড" else "Download"
     val updateLaterBtn = if (bn) "পরে" else "Later"

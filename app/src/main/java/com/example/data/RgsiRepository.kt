@@ -51,7 +51,7 @@ class RgsiRepository(private val db: FirebaseFirestore) {
         val user = auth.currentUser ?: return false
         if (user.uid.isBlank()) return false
         if (user.isEmailVerified &&
-            user.email.equals(DefaultScheduleData.BOOTSTRAP_ADMIN_EMAIL, ignoreCase = true)
+            DefaultScheduleData.isBootstrapAdminEmail(user.email)
         ) {
             return true
         }

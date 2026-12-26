@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,13 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.MeetingRoom
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -42,37 +36,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
+import com.example.data.AppLanguage
 import com.example.data.DefaultScheduleData
 import com.example.data.ExamEntry
 import com.example.data.PerformanceMode
 import com.example.data.SyncSnapshot
 import com.example.data.UiState
-import androidx.compose.ui.graphics.Color
 import com.example.ui.components.CompactExamStatusLabel
-import com.example.ui.components.CompactScheduleCardShell
 import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusBanner
+import com.example.ui.components.TimelineHighlightPill
+import com.example.ui.components.TimelinePastelCardShell
 import com.example.ui.components.glassPanelFinish
 import com.example.ui.components.subtleGlassDepth
 import com.example.ui.theme.FrostedCardShape
 import com.example.ui.theme.GlassElectricBlue
 import com.example.ui.theme.GlassElectricBlueSoft
 import com.example.ui.theme.LocalAccentGradient
-import com.example.ui.theme.StatusLiveFg
-import com.example.ui.theme.StatusLiveFgDark
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorderBrush
+import com.example.ui.theme.pastelSubjectMetaColor
+import com.example.ui.theme.pastelSubjectTitleColor
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
+import kotlinx.coroutines.delay
 
 @Composable
 fun ExamsScreen(
@@ -85,28 +82,43 @@ fun ExamsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val listState = rememberLazyListState()
     val useSecondTicker = performanceMode != PerformanceMode.LITE && !accent.isLiteMode
-    var sharedTickMillis by remember { mutableLongStateOf(nowMillis) }
+    val sharedTickState = remember { mutableLongStateOf(nowMillis) }
 
-    // Single shared 1-second timer scoped strictly to ExamsScreen:
-    // - Automatically stops when navigating away from Exams tab (no leaked timers)
-    // - Pauses when app is backgrounded via repeatOnLifecycle(STARTED)
-    // - Skips UI ticks during active scroll/fling so scrolling stays silky smooth
-    LaunchedEffect(lifecycleOwner, useSecondTicker) {
+    // Single shared 1-second timer scoped strictly to the live countdown tiles:
+    // - Never recomposes the LazyColumn, TimelinePastelCardShell, titles, or seasonal effects.
+    // - Pauses automatically when backgrounded or while actively scrolling/flinging.
+    LaunchedEffect(lifecycleOwner, useSecondTicker, nowMillis / 60_000L) {
         if (!useSecondTicker) {
-            sharedTickMillis = nowMillis
+            sharedTickState.longValue = nowMillis
             return@LaunchedEffect
         }
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 if (!listState.isScrollInProgress) {
-                    sharedTickMillis = System.currentTimeMillis()
+                    sharedTickState.longValue = System.currentTimeMillis()
                 }
                 delay(1_000L)
             }
         }
     }
 
-    val effectiveNowMillis = if (useSecondTicker) sharedTickMillis else nowMillis
+    val minuteBucket = nowMillis / 60_000L
+    val loadedExams = (examsState as? UiState.Success)?.data?.items.orEmpty()
+    val statusByExamId = remember(loadedExams, minuteBucket) {
+        loadedExams.associate { e ->
+            e.id to LocaleUtils.computeExamCountdown(e, nowMillis)
+        }
+    }
+    val hasLiveExam = remember(statusByExamId) {
+        statusByExamId.values.any { it.isLive }
+    }
+    val nextExamId = remember(loadedExams, statusByExamId, hasLiveExam) {
+        if (hasLiveExam) null
+        else loadedExams.firstOrNull { e ->
+            val cd = statusByExamId[e.id]
+            cd != null && !cd.isCompleted && !cd.isLive
+        }?.id
+    }
 
     LazyColumn(
         state = listState,
@@ -114,7 +126,7 @@ fun ExamsScreen(
             .fillMaxSize()
             .testTag("exams_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         when (examsState) {
             is UiState.Loading -> {
@@ -204,12 +216,20 @@ fun ExamsScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(exams, key = { _, e -> e.id }, contentType = { _, _ -> "exam_card" }) { idx, exam ->
-                        ExamCard(
+                    itemsIndexed(
+                        items = exams,
+                        key = { _, e -> e.id },
+                        contentType = { _, _ -> "exam_card" }
+                    ) { idx, exam ->
+                        val baseCd = statusByExamId[exam.id]
+                        ExamTimelineCard(
                             index = idx + 1,
                             exam = exam,
-                            nowMillis = effectiveNowMillis,
-                            showSeconds = useSecondTicker,
+                            isLive = baseCd?.isLive == true,
+                            isCompleted = baseCd?.isCompleted == true,
+                            isNextExam = exam.id == nextExamId,
+                            fallbackNowMillis = nowMillis,
+                            tickMillisProvider = if (useSecondTicker) ({ sharedTickState.longValue }) else null,
                             strings = strings
                         )
                     }
@@ -225,210 +245,212 @@ fun ExamsScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExamCard(
+private fun ExamTimelineCard(
     index: Int,
     exam: ExamEntry,
-    nowMillis: Long,
-    showSeconds: Boolean,
+    isLive: Boolean,
+    isCompleted: Boolean,
+    isNextExam: Boolean,
+    fallbackNowMillis: Long,
+    tickMillisProvider: (() -> Long)?,
     strings: AppStrings
 ) {
     val accent = LocalAccentGradient.current
     val subjectColor = remember(exam.subject, exam.subjectColorHex) {
         DefaultScheduleData.resolveSubjectColor(exam.subject, exam.subjectColorHex)
     }
+    val titleColor = remember(subjectColor, accent.isDark) {
+        pastelSubjectTitleColor(subjectColor, accent.isDark)
+    }
+    val metaColor = remember(accent.isDark) { pastelSubjectMetaColor(accent.isDark) }
+
+    val startTimeShort = remember(exam.startTime, strings.lang) {
+        LocaleUtils.formatTimeShort(exam.startTime, strings.lang)
+    }
+    val endTimeShort = remember(exam.endTime, strings.lang) {
+        LocaleUtils.formatTimeShort(exam.endTime, strings.lang)
+    }
+    val endTimeRailLabel = remember(endTimeShort, strings.lang) {
+        if (strings.lang == AppLanguage.BN) "– $endTimeShort" else "to $endTimeShort"
+    }
+    val timeRangeShort = remember(startTimeShort, endTimeShort, strings.lang) {
+        if (strings.lang == AppLanguage.BN) "$startTimeShort – $endTimeShort" else "$startTimeShort to $endTimeShort"
+    }
     val dateText = remember(exam.dateIso, strings.lang) {
         LocaleUtils.formatIsoDate(exam.dateIso, strings.lang, includeDay = true)
     }
-    val timeText = remember(exam.startTime, exam.endTime, strings.lang) {
-        LocaleUtils.formatTimeRange(exam.startTime, exam.endTime, strings.lang)
-    }
-    val indexAndCodeText = remember(index, exam.subjectCode, strings.code, strings.lang) {
-        buildList {
-            add("#${LocaleUtils.num(index, strings.lang)}")
-            if (exam.subjectCode.isNotBlank()) {
-                add("${strings.code}: ${LocaleUtils.localizeDigits(exam.subjectCode, strings.lang)}")
-            }
-        }.joinToString("  •  ")
+    val codeText = remember(exam.subjectCode, strings.code, strings.lang) {
+        exam.subjectCode.trim().takeIf { it.isNotEmpty() }?.let {
+            "${strings.code} ${LocaleUtils.localizeDigits(it, strings.lang)}"
+        }
     }
     val roomText = remember(exam.room, strings.room, strings.lang) {
         val clean = exam.room?.trim().orEmpty()
         if (clean.isNotEmpty() && clean != "—") {
-            "${strings.room}: ${LocaleUtils.localizeDigits(clean, strings.lang)}"
+            "${strings.room} ${LocaleUtils.localizeDigits(clean, strings.lang)}"
         } else null
     }
-    val countdown = LocaleUtils.computeExamCountdown(exam, nowMillis)
+    val metaLine = remember(index, dateText, timeRangeShort, codeText, roomText, strings.lang) {
+        listOfNotNull(
+            dateText,
+            timeRangeShort,
+            "#${LocaleUtils.num(index, strings.lang)}",
+            codeText,
+            roomText
+        ).joinToString(" · ")
+    }
 
-    CompactScheduleCardShell(
-        accentColor = subjectColor,
-        isLive = countdown.isLive,
-        isMuted = countdown.isCompleted,
+    val isHighlighted = isLive || isNextExam
+
+    TimelinePastelCardShell(
+        startTimeLabel = startTimeShort,
+        endTimeLabel = endTimeRailLabel,
+        subjectColor = subjectColor,
+        isHighlighted = isHighlighted,
+        isFinished = isCompleted,
         modifier = Modifier.testTag("exam_card_${exam.subjectCode}"),
-        horizontalPadding = 16.dp,
-        verticalPadding = 13.dp,
-        verticalSpacing = 6.dp
+        horizontalPadding = 19.dp,
+        verticalPadding = 19.dp,
+        verticalSpacing = 7.5.dp
     ) {
-        // 1. Subject name (clearest) + compact status label
-        Row(
+        // 1. Bold subject-colored title + inline solid pill badge (Live / Next exam / Completed)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(subjectColor)
+            Text(
+                text = exam.subject,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.5.sp),
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            if (isLive) {
+                TimelineHighlightPill(
+                    label = strings.statusInProgress,
+                    subjectColor = subjectColor,
+                    isLive = true,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                Text(
-                    text = exam.subject,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+            } else if (isNextExam) {
+                TimelineHighlightPill(
+                    label = strings.nextExamBadge,
+                    subjectColor = subjectColor,
+                    isLive = false,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+            } else if (isCompleted) {
+                CompactExamStatusLabel(
+                    isLive = false,
+                    isCompleted = true,
+                    strings = strings,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
-            CompactExamStatusLabel(
-                isLive = countdown.isLive,
-                isCompleted = countdown.isCompleted,
+        }
+
+        // 2. Clean readable meta line matching routine cards
+        Text(
+            text = metaLine,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.5.sp),
+            fontWeight = FontWeight.Medium,
+            color = metaColor,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        // 3. Isolated live countdown row (only this tiny subtree recomposes per second)
+        if (!isCompleted && !isLive) {
+            ExamCountdownTilesRow(
+                exam = exam,
+                subjectColor = subjectColor,
+                fallbackNowMillis = fallbackNowMillis,
+                tickMillisProvider = tickMillisProvider,
                 strings = strings
             )
         }
+    }
+}
 
-        // 2. Date & Time (easily scannable)
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.CalendarToday,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
-            Row(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = if (countdown.isLive) {
-                        if (accent.isDark) StatusLiveFgDark else StatusLiveFg
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                    maxLines = 1
-                )
-            }
-        }
+@Composable
+private fun ExamCountdownTilesRow(
+    exam: ExamEntry,
+    subjectColor: Color,
+    fallbackNowMillis: Long,
+    tickMillisProvider: (() -> Long)?,
+    strings: AppStrings
+) {
+    val currentMillis = tickMillisProvider?.invoke() ?: fallbackNowMillis
+    val countdown = LocaleUtils.computeExamCountdown(exam, currentMillis)
+    if (countdown.isCompleted || countdown.isLive) return
 
-        // 3. Index / Code & Room — consistent outline icons
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Row(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Layers,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = indexAndCodeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (roomText != null) {
-                Row(
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MeetingRoom,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = roomText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+    val showSeconds = tickMillisProvider != null
+    val accent = LocalAccentGradient.current
+    val isDark = accent.isDark
+    val tileShape = RoundedCornerShape(10.dp)
+    val tileFill = when {
+        accent.isLiteMode -> MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+        isDark -> Color.White.copy(alpha = 0.08f)
+        else -> Color.White.copy(alpha = 0.68f)
+    }
+    val tileBorder = when {
+        accent.isLiteMode -> Color.Transparent
+        isDark -> subjectColor.copy(alpha = 0.24f)
+        else -> subjectColor.copy(alpha = 0.18f)
+    }
+    val valueColor = remember(subjectColor, isDark) { pastelSubjectTitleColor(subjectColor, isDark) }
+    val unitColor = remember(isDark) { pastelSubjectMetaColor(isDark) }
 
-        // 4. Compact Countdown Boxes
-        if (!countdown.isCompleted && !countdown.isLive) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CountdownTile(
-                    value = LocaleUtils.num(countdown.days, strings.lang),
-                    unit = strings.unitDays,
-                    modifier = Modifier.weight(1f)
-                )
-                CountdownTile(
-                    value = LocaleUtils.num(countdown.hours, strings.lang),
-                    unit = strings.unitHours,
-                    modifier = Modifier.weight(1f)
-                )
-                CountdownTile(
-                    value = LocaleUtils.num(countdown.minutes, strings.lang),
-                    unit = strings.unitMins,
-                    modifier = Modifier.weight(1f)
-                )
-                if (showSeconds) {
-                    CountdownTile(
-                        value = LocaleUtils.num(countdown.seconds, strings.lang),
-                        unit = strings.unitSecs,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        CountdownTile(
+            value = LocaleUtils.num(countdown.days, strings.lang),
+            unit = strings.unitDays,
+            tileShape = tileShape,
+            tileFill = tileFill,
+            tileBorder = tileBorder,
+            valueColor = valueColor,
+            unitColor = unitColor,
+            modifier = Modifier.weight(1f)
+        )
+        CountdownTile(
+            value = LocaleUtils.num(countdown.hours, strings.lang),
+            unit = strings.unitHours,
+            tileShape = tileShape,
+            tileFill = tileFill,
+            tileBorder = tileBorder,
+            valueColor = valueColor,
+            unitColor = unitColor,
+            modifier = Modifier.weight(1f)
+        )
+        CountdownTile(
+            value = LocaleUtils.num(countdown.minutes, strings.lang),
+            unit = strings.unitMins,
+            tileShape = tileShape,
+            tileFill = tileFill,
+            tileBorder = tileBorder,
+            valueColor = valueColor,
+            unitColor = unitColor,
+            modifier = Modifier.weight(1f)
+        )
+        if (showSeconds) {
+            CountdownTile(
+                value = LocaleUtils.num(countdown.seconds, strings.lang),
+                unit = strings.unitSecs,
+                tileShape = tileShape,
+                tileFill = tileFill,
+                tileBorder = tileBorder,
+                valueColor = valueColor,
+                unitColor = unitColor,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -437,21 +459,13 @@ private fun ExamCard(
 private fun CountdownTile(
     value: String,
     unit: String,
+    tileShape: RoundedCornerShape,
+    tileFill: Color,
+    tileBorder: Color,
+    valueColor: Color,
+    unitColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAccentGradient.current
-    val isDark = accent.isDark
-    val tileShape = RoundedCornerShape(10.dp)
-    val tileFill = when {
-        accent.isLiteMode -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-        isDark -> Color.White.copy(alpha = 0.06f)
-        else -> Color(0xFFF8FAFC)
-    }
-    val tileBorder = when {
-        accent.isLiteMode -> Color.Transparent
-        isDark -> Color.White.copy(alpha = 0.10f)
-        else -> Color(0xFFE2E8F0)
-    }
     Box(
         modifier = modifier
             .clip(tileShape)
@@ -465,13 +479,13 @@ private fun CountdownTile(
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = valueColor,
                 maxLines = 1
             )
             Text(
                 text = unit,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = unitColor,
                 maxLines = 1
             )
         }

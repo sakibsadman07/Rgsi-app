@@ -67,20 +67,22 @@ fun SeasonalBackdropEffect(
         val lifecycleOwner = LocalLifecycleOwner.current
         val phase = remember { mutableFloatStateOf(0f) }
 
-        val shouldAnimate = !ambientState.isScrolling && !ambientState.isThrottledForJank
+        val shouldAnimate = !ambientState.isThrottledForJank
         LaunchedEffect(lifecycleOwner, shouldAnimate, season) {
             if (!shouldAnimate) return@LaunchedEffect
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var lastFrameNs = 0L
+                var lastEmitNs = 0L
                 var consecutiveSlowFrames = 0
+                val minFrameIntervalNs = if (maxParticles != null) 33_000_000L else 22_000_000L
                 val cycleSeconds = when (season) {
-                    AppSeason.MONSOON -> 3.2f
-                    AppSeason.WINTER -> 10.5f
-                    AppSeason.SPRING -> 15f
-                    AppSeason.SUMMER -> 10f
-                    AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 14f
-                    AppSeason.RAMADAN -> 8f
-                    AppSeason.NONE -> 12f
+                    AppSeason.MONSOON -> 2.8f
+                    AppSeason.WINTER -> 10.0f
+                    AppSeason.SPRING -> 13.5f
+                    AppSeason.SUMMER -> 11.0f
+                    AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 13.0f
+                    AppSeason.RAMADAN -> 8.0f
+                    AppSeason.NONE -> 12.0f
                 }
                 while (true) {
                     androidx.compose.runtime.withFrameNanos { frameNs ->
@@ -88,14 +90,23 @@ fun SeasonalBackdropEffect(
                             val dtMs = (frameNs - lastFrameNs) / 1_000_000f
                             if (dtMs in 42f..500f) {
                                 consecutiveSlowFrames++
-                                if (consecutiveSlowFrames >= 6) {
+                                if (consecutiveSlowFrames >= 8) {
                                     ambientState.throttleAmbientForSession()
                                 }
                             } else if (dtMs < 32f) {
                                 consecutiveSlowFrames = 0
                             }
-                            val dtSec = (dtMs / 1000f).coerceIn(0f, 0.05f)
-                            phase.floatValue = (phase.floatValue + dtSec / cycleSeconds) % 1f
+                            if (lastEmitNs == 0L || (frameNs - lastEmitNs) >= minFrameIntervalNs) {
+                                val stepSec = if (lastEmitNs == 0L) {
+                                    (dtMs / 1000f).coerceIn(0f, 0.05f)
+                                } else {
+                                    ((frameNs - lastEmitNs) / 1_000_000_000f).coerceIn(0f, 0.06f)
+                                }
+                                phase.floatValue = (phase.floatValue + stepSec / cycleSeconds) % 1f
+                                lastEmitNs = frameNs
+                            }
+                        } else {
+                            lastEmitNs = frameNs
                         }
                         lastFrameNs = frameNs
                     }
@@ -118,7 +129,7 @@ fun SeasonalBackdropEffect(
                 AppSeason.WINTER -> drawSnowflakes(particles, p, twoPi, isDark)
                 AppSeason.SPRING -> drawPetals(particles, p, twoPi, isDark)
                 AppSeason.MONSOON -> drawRainStreaks(particles, p, isDark)
-                AppSeason.SUMMER -> drawSummerGlow(p, twoPi, isDark)
+                AppSeason.SUMMER -> drawSummerGlow(particles, p, twoPi, isDark)
                 AppSeason.AUTUMN -> drawLeaves(particles, p, twoPi, isDark, isLateAutumn = false, path = leafPath)
                 AppSeason.LATE_AUTUMN -> drawLeaves(particles, p, twoPi, isDark, isLateAutumn = true, path = leafPath)
                 AppSeason.RAMADAN -> drawRamadanSky(particles, p, twoPi, isDark)
@@ -132,12 +143,12 @@ private fun buildParticlesFor(season: AppSeason, maxParticles: Int? = null): Lis
     val seed = season.ordinal * 997 + 42
     val rng = Random(seed)
     val defaultCount = when (season) {
-        AppSeason.WINTER -> 32
-        AppSeason.SPRING -> 10
-        AppSeason.MONSOON -> 18
-        AppSeason.SUMMER -> 0
-        AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 10
-        AppSeason.RAMADAN -> 14
+        AppSeason.WINTER -> 38
+        AppSeason.SPRING -> 18
+        AppSeason.MONSOON -> 30
+        AppSeason.SUMMER -> 16
+        AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 16
+        AppSeason.RAMADAN -> 22
         AppSeason.NONE -> 0
     }
     val count = if (maxParticles != null) minOf(defaultCount, maxParticles) else defaultCount
@@ -146,11 +157,12 @@ private fun buildParticlesFor(season: AppSeason, maxParticles: Int? = null): Lis
             xFraction = (idx + 0.12f + rng.nextFloat() * 0.76f) / count.coerceAtLeast(1),
             yOffset = rng.nextFloat(),
             sizeDp = when (season) {
-                AppSeason.WINTER -> 3.2f + rng.nextFloat() * 4.2f
-                AppSeason.SPRING -> 5.0f + rng.nextFloat() * 2.8f
-                AppSeason.MONSOON -> 18f + rng.nextFloat() * 14f
-                AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 6.2f + rng.nextFloat() * 3.0f
-                AppSeason.RAMADAN -> 1.8f + rng.nextFloat() * 1.8f
+                AppSeason.WINTER -> 3.6f + rng.nextFloat() * 4.8f
+                AppSeason.SPRING -> 5.4f + rng.nextFloat() * 3.4f
+                AppSeason.MONSOON -> 18f + rng.nextFloat() * 16f
+                AppSeason.SUMMER -> 2.6f + rng.nextFloat() * 3.4f
+                AppSeason.AUTUMN, AppSeason.LATE_AUTUMN -> 6.8f + rng.nextFloat() * 3.4f
+                AppSeason.RAMADAN -> 2.0f + rng.nextFloat() * 2.1f
                 else -> 3f
             },
             speedFactor = when (season) {
@@ -173,8 +185,8 @@ private fun DrawScope.drawSnowflakes(
     isDark: Boolean
 ) {
     val flakeColor = if (isDark) Color(0xFFF0F9FF) else Color(0xFF0E7490)
-    val haloColor = if (isDark) Color(0xFF7DD3FC) else Color(0xFFFFFFFF)
-    val baseAlpha = if (isDark) 0.72f else 0.44f
+    val haloColor = if (isDark) Color(0xFF93C5FD) else Color(0xFFFFFFFF)
+    val baseAlpha = if (isDark) 0.80f else 0.50f
     val padY = 20.dp.toPx()
     val travelH = size.height + padY * 2f
     val crystalStroke = 1.05.dp.toPx()
@@ -256,7 +268,7 @@ private fun DrawScope.drawPetals(
             1 -> if (isDark) Color(0xFFFBCFE8) else Color(0xFFEC4899)
             else -> if (isDark) Color(0xFFFEF3C7) else Color(0xFFBE3E6A)
         }
-        val baseAlpha = if (isDark) 0.24f else 0.16f
+        val baseAlpha = if (isDark) 0.38f else 0.28f
         val fade = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
 
         rotate(degrees = angle, pivot = Offset(x, y)) {
@@ -274,8 +286,8 @@ private fun DrawScope.drawRainStreaks(
     phase: Float,
     isDark: Boolean
 ) {
-    val baseColor = if (isDark) Color(0xFF93C5FD) else Color(0xFF0369A1)
-    val baseAlpha = if (isDark) 0.14f else 0.12f
+    val baseColor = if (isDark) Color(0xFF93C5FD) else Color(0xFF0284C7)
+    val baseAlpha = if (isDark) 0.32f else 0.24f
     val padY = 32.dp.toPx()
     val travelH = size.height + padY * 2f
     val strokeW = 1.dp.toPx()
@@ -297,6 +309,7 @@ private fun DrawScope.drawRainStreaks(
 }
 
 private fun DrawScope.drawSummerGlow(
+    particles: List<SeasonalParticle>,
     phase: Float,
     twoPi: Float,
     isDark: Boolean
@@ -308,7 +321,7 @@ private fun DrawScope.drawSummerGlow(
     val haloCenter = Offset(size.width * 0.86f, size.height * 0.06f)
     val haloRadius = size.minDimension * 0.62f
     val haloColor = if (isDark) Color(0xFFFCD34D) else Color(0xFFF59E0B)
-    val haloAlpha = (if (isDark) 0.085f else 0.075f) * breath
+    val haloAlpha = (if (isDark) 0.11f else 0.09f) * breath
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(haloColor.copy(alpha = haloAlpha), Color.Transparent),
@@ -323,7 +336,7 @@ private fun DrawScope.drawSummerGlow(
     val bandY = size.height * 0.42f + shimmerShift
     val bandHeight = size.height * 0.16f
     val bandColor = if (isDark) Color(0xFFFDBA74) else Color(0xFFFBBF24)
-    val bandAlpha = (if (isDark) 0.032f else 0.038f) * breath
+    val bandAlpha = (if (isDark) 0.04f else 0.045f) * breath
     drawRect(
         brush = Brush.verticalGradient(
             colors = listOf(Color.Transparent, bandColor.copy(alpha = bandAlpha), Color.Transparent),
@@ -333,6 +346,30 @@ private fun DrawScope.drawSummerGlow(
         topLeft = Offset(0f, bandY),
         size = Size(size.width, bandHeight)
     )
+
+    // Gently rising golden sun-motes
+    val padY = 24.dp.toPx()
+    val travelH = size.height + padY * 2f
+    val moteBaseAlpha = if (isDark) 0.36f else 0.24f
+    particles.forEach { mote ->
+        val progress = (mote.yOffset + phase * mote.speedFactor) % 1f
+        val y = size.height + padY - progress * travelH
+        val sway = sin(((phase * mote.speedFactor + mote.swayPhase) % 1f) * twoPi) * mote.swayAmpDp.dp.toPx()
+        val x = (mote.xFraction * size.width + sway).coerceIn(0f, size.width)
+        val radius = mote.sizeDp.dp.toPx() * 0.5f
+        val fade = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
+        val alpha = (moteBaseAlpha * mote.alphaFactor * fade).coerceIn(0f, 0.5f)
+        drawCircle(
+            color = haloColor.copy(alpha = alpha * 0.35f),
+            radius = radius * 2.2f,
+            center = Offset(x, y)
+        )
+        drawCircle(
+            color = bandColor.copy(alpha = alpha),
+            radius = radius,
+            center = Offset(x, y)
+        )
+    }
 }
 
 private fun DrawScope.drawLeaves(
@@ -362,7 +399,7 @@ private fun DrawScope.drawLeaves(
             leaf.variant == 1 -> if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
             else -> if (isDark) Color(0xFFC7D2FE) else Color(0xFF64748B)
         }
-        val baseAlpha = if (isDark) 0.22f else 0.16f
+        val baseAlpha = if (isDark) 0.36f else 0.28f
         val fade = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
 
         path.reset()

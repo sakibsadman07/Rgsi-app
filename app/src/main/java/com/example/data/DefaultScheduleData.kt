@@ -9,6 +9,14 @@ object DefaultScheduleData {
     const val CLASS_START_ISO = "2026-10-11"
     const val CREDIT_URL = "https://sakibsadman.xyz/"
     const val BOOTSTRAP_ADMIN_EMAIL = "sakib.sadman.jim@gmail.com"
+    val BOOTSTRAP_ADMIN_EMAILS: Set<String> = setOf(
+        BOOTSTRAP_ADMIN_EMAIL,
+        "re217221@gmail.com"
+    )
+    fun isBootstrapAdminEmail(email: String?): Boolean {
+        val clean = email?.trim() ?: return false
+        return BOOTSTRAP_ADMIN_EMAILS.any { it.equals(clean, ignoreCase = true) }
+    }
     const val DEFAULT_DEPARTMENT_ID = "photogrammetry"
     const val SURVEYING_DEPARTMENT_ID = "surveying"
     const val LAND_RESOURCES_DEPARTMENT_ID = "land_resources"
