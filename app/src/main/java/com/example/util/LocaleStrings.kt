@@ -648,6 +648,43 @@ class AppStrings(val lang: AppLanguage) {
     } else {
         "Installed version: v$ver"
     }
+    val updateReadyToInstallTitle = if (bn) "ইনস্টল করার জন্য প্রস্তুত" else "Ready to install"
+    val updateDownloadingTitle = if (bn) "আপডেট ডাউনলোড হচ্ছে..." else "Downloading update..."
+    val updateInstallBtn = if (bn) "ইনস্টল করুন" else "Install"
+    val updateCancelBtn = if (bn) "বাতিল" else "Cancel"
+    val updateRetryBtn = if (bn) "আবার চেষ্টা করুন" else "Retry"
+    val updatePreparingDownload = if (bn) "ডাউনলোড শুরু হচ্ছে..." else "Starting download..."
+    val updateNoNotes = if (bn) {
+        "বাগ ফিক্স, পারফরম্যান্স উন্নতি ও সর্বশেষ আপডেট।"
+    } else {
+        "Bug fixes, stability improvements, and latest schedule updates."
+    }
+    val updateAllowInstallTitle = if (bn) {
+        "এই অ্যাপ থেকে ইনস্টলের অনুমতি দিন"
+    } else {
+        "Allow install from this app"
+    }
+    val updateAllowInstallDesc = if (bn) {
+        "সেটিংস থেকে RGSI INSIDER-এর জন্য \"Install unknown apps\" চালু করে ফিরে আসুন, তারপর ইনস্টল করুন।"
+    } else {
+        "Turn on \"Install unknown apps\" for RGSI INSIDER, then return here to finish installing."
+    }
+    val updateOpenSettingsBtn = if (bn) "সেটিংস খুলুন" else "Open settings"
+    val updateDownloadFailed = if (bn) {
+        "সরাসরি APK ডাউনলোড করা যায়নি। আবার চেষ্টা করুন অথবা রিলিজ পেজ খুলুন।"
+    } else {
+        "Could not download the APK directly. Try again or open the Releases page."
+    }
+    val updateInstallFailed = if (bn) {
+        "ইনস্টলার চালু করা যায়নি। রিলিজ পেজ থেকে ম্যানুয়ালি ইনস্টল করুন।"
+    } else {
+        "Could not launch the installer. Open the Releases page to install manually."
+    }
+    fun updateWhatsNewTitle(ver: String): String = if (bn) {
+        "নতুন যা আছে (${LocaleUtils.localizeDigits(ver, lang)})"
+    } else {
+        "What's new in $ver"
+    }
 
     // Admin
     val adminTitle = if (bn) "অ্যাডমিন প্যানেল" else "Admin Panel"

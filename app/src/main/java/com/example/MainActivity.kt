@@ -91,6 +91,7 @@ import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.example.notifications.ClassReminderScheduler
 import com.example.notifications.ReminderScheduleResult
+import com.example.ui.components.AppUpdateBottomSheet
 import com.example.ui.components.FloatingGlassBottomBar
 import com.example.ui.components.FloatingGlassNavItem
 import com.example.ui.components.FloatingGlassTopBar
@@ -113,10 +114,13 @@ import com.example.util.AppStrings
 import com.example.util.AppUpdateChecker
 import com.example.util.AppUpdateInfo
 import com.example.util.UpdateCheckState
+import com.example.util.UpdateDownloadState
 import com.example.viewmodel.RgsiViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -139,9 +143,22 @@ private fun AppRoot() {
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
+    var downloadState by remember { mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var pendingAutoInstall by remember { mutableStateOf(false) }
     var dismissedUpdateBuild by remember { mutableStateOf<Int?>(null) }
     var dismissedDialogBuild by remember { mutableStateOf<Int?>(null) }
     val rootLifecycleOwner = LocalLifecycleOwner.current
+
+    fun syncCachedApk(info: AppUpdateInfo) {
+        if (downloadState is UpdateDownloadState.Downloading) return
+        val cached = AppUpdateChecker.cachedApkFor(context, info)
+        downloadState = if (cached != null) {
+            UpdateDownloadState.ReadyToInstall(cached)
+        } else {
+            UpdateDownloadState.Idle
+        }
+    }
 
     // Check once immediately on cold app launch, then gently on foreground resume if >= 10 min elapsed
     LaunchedEffect(rootLifecycleOwner) {
@@ -156,9 +173,34 @@ private fun AppRoot() {
                 }
                 if (result is UpdateCheckState.Available) {
                     updateState = result
+                    syncCachedApk(result.info)
                 }
             }
         }
+    }
+
+    // If the user returned from system "Install unknown apps" settings after tapping Install,
+    // immediately continue installing right from the same update bottom sheet.
+    DisposableEffect(rootLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val current = downloadState
+                if (current is UpdateDownloadState.NeedsInstallPermission &&
+                    AppUpdateChecker.canInstallPackages(context)
+                ) {
+                    downloadState = UpdateDownloadState.ReadyToInstall(current.apkFile)
+                    if (pendingAutoInstall) {
+                        pendingAutoInstall = false
+                        val ok = AppUpdateChecker.launchApkInstaller(context, current.apkFile)
+                        if (!ok) {
+                            downloadState = UpdateDownloadState.Error(isInstallError = true)
+                        }
+                    }
+                }
+            }
+        }
+        rootLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { rootLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val checkForUpdateNow: () -> Unit = {
@@ -170,8 +212,68 @@ private fun AppRoot() {
             }
             updateState = result
             if (result is UpdateCheckState.Available) {
+                syncCachedApk(result.info)
                 dismissedUpdateBuild = null
                 dismissedDialogBuild = null
+            }
+        }
+    }
+
+    val openUpdateSheet: () -> Unit = {
+        val avail = (updateState as? UpdateCheckState.Available)?.info
+        if (avail != null) {
+            syncCachedApk(avail)
+            dismissedDialogBuild = null
+        }
+    }
+
+    val startApkDownload: (AppUpdateInfo) -> Unit = { info ->
+        downloadJob?.cancel()
+        downloadState = UpdateDownloadState.Downloading()
+        downloadJob = scope.launch {
+            try {
+                val downloaded = AppUpdateChecker.downloadApk(
+                    context = context.applicationContext,
+                    info = info
+                ) { bytes, total ->
+                    downloadState = UpdateDownloadState.Downloading(
+                        bytesDownloaded = bytes,
+                        totalBytes = total
+                    )
+                }
+                downloadState = if (downloaded != null) {
+                    UpdateDownloadState.ReadyToInstall(downloaded)
+                } else {
+                    UpdateDownloadState.Error(isInstallError = false)
+                }
+            } catch (_: CancellationException) {
+                downloadState = UpdateDownloadState.Idle
+            }
+        }
+    }
+
+    val cancelApkDownload: () -> Unit = {
+        downloadJob?.cancel()
+        downloadJob = null
+        downloadState = UpdateDownloadState.Idle
+    }
+
+    val installDownloadedApk: () -> Unit = {
+        val current = downloadState
+        val apkFile = when (current) {
+            is UpdateDownloadState.ReadyToInstall -> current.apkFile
+            is UpdateDownloadState.NeedsInstallPermission -> current.apkFile
+            else -> null
+        }
+        if (apkFile != null) {
+            if (!AppUpdateChecker.canInstallPackages(context)) {
+                pendingAutoInstall = true
+                downloadState = UpdateDownloadState.NeedsInstallPermission(apkFile)
+            } else {
+                val launched = AppUpdateChecker.launchApkInstaller(context, apkFile)
+                if (!launched) {
+                    downloadState = UpdateDownloadState.Error(isInstallError = true)
+                }
             }
         }
     }
@@ -212,6 +314,7 @@ private fun AppRoot() {
                 updateState = updateState,
                 onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
                 onCheckForUpdate = checkForUpdateNow,
+                onOpenUpdateSheet = openUpdateSheet,
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser }
             )
         } else {
@@ -226,69 +329,32 @@ private fun AppRoot() {
                     updateState = updateState,
                     onDismissUpdate = { dismissedUpdateBuild = visibleBannerUpdate?.buildNumber },
                     onCheckForUpdate = checkForUpdateNow,
+                    onOpenUpdateSheet = openUpdateSheet,
                     onSignedOut = { currentUser = null }
                 )
             }
         }
 
-        // Front-page automatic pop-up when a newer release APK is available
+        // Modern rounded bottom-sheet updater with inline download progress & direct Install
         if (visibleDialogUpdate != null) {
-            AlertDialog(
-                onDismissRequest = { dismissedDialogBuild = visibleDialogUpdate.buildNumber },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Outlined.SystemUpdate,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+            AppUpdateBottomSheet(
+                info = visibleDialogUpdate,
+                downloadState = downloadState,
+                strings = rootStrings,
+                onDismiss = {
+                    pendingAutoInstall = false
+                    dismissedDialogBuild = visibleDialogUpdate.buildNumber
                 },
-                title = {
-                    Text(
-                        text = rootStrings.updateBannerTitle,
-                        fontWeight = FontWeight.Bold
-                    )
+                onStartDownload = { startApkDownload(visibleDialogUpdate) },
+                onCancelDownload = cancelApkDownload,
+                onInstallClick = installDownloadedApk,
+                onOpenInstallSettings = {
+                    pendingAutoInstall = true
+                    AppUpdateChecker.openInstallPermissionSettings(context)
                 },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = rootStrings.updateBannerSubtitle(
-                                newVer = visibleDialogUpdate.versionName,
-                                currentVer = AppUpdateChecker.currentVersionName
-                            ),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (visibleDialogUpdate.notes.isNotBlank()) {
-                            Text(
-                                text = visibleDialogUpdate.notes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            dismissedDialogBuild = visibleDialogUpdate.buildNumber
-                            AppUpdateChecker.openReleaseInBrowser(context, visibleDialogUpdate.downloadUrl)
-                        },
-                        modifier = Modifier.testTag("update_dialog_download_btn")
-                    ) {
-                        Text(rootStrings.updateDownloadBtn)
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { dismissedDialogBuild = visibleDialogUpdate.buildNumber },
-                        modifier = Modifier.testTag("update_dialog_later_btn")
-                    ) {
-                        Text(rootStrings.updateLaterBtn)
-                    }
-                },
-                containerColor = MaterialTheme.colorScheme.surface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                textContentColor = MaterialTheme.colorScheme.onSurface
+                onOpenReleasesFallback = {
+                    AppUpdateChecker.openReleaseInBrowser(context, visibleDialogUpdate.releasePageUrl)
+                }
             )
         }
     }
@@ -307,6 +373,7 @@ private fun GuestAppShell(
     updateState: UpdateCheckState,
     onDismissUpdate: () -> Unit,
     onCheckForUpdate: () -> Unit,
+    onOpenUpdateSheet: () -> Unit,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -622,6 +689,7 @@ private fun GuestAppShell(
                                         onOpenRoutine = { currentTab = AppTab.ROUTINE },
                                         availableUpdate = availableUpdate,
                                         onDismissUpdate = onDismissUpdate,
+                                        onOpenUpdateSheet = onOpenUpdateSheet,
                                         departmentHasAnyRoutine = departmentHasAnyRoutine,
                                         selectedTeacher = null,
                                         onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
@@ -712,6 +780,7 @@ private fun GuestAppShell(
             },
             updateState = updateState,
             onCheckForUpdate = onCheckForUpdate,
+            onOpenUpdateSheet = onOpenUpdateSheet,
             departments = DefaultScheduleData.defaultDepartments,
             teachersInDepartment = allTeachers,
             onSelectDepartment = { newDeptId ->
@@ -742,6 +811,7 @@ private fun AuthenticatedAppShell(
     updateState: UpdateCheckState,
     onDismissUpdate: () -> Unit,
     onCheckForUpdate: () -> Unit,
+    onOpenUpdateSheet: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -998,6 +1068,7 @@ private fun AuthenticatedAppShell(
                                         onOpenRoutine = { currentTab = AppTab.ROUTINE },
                                         availableUpdate = availableUpdate,
                                         onDismissUpdate = onDismissUpdate,
+                                        onOpenUpdateSheet = onOpenUpdateSheet,
                                         departmentHasAnyRoutine = departmentHasAnyRoutine,
                                         selectedTeacher = null,
                                         onClearTeacherView = { vm.selectTeacher(null) },
@@ -1150,6 +1221,7 @@ private fun AuthenticatedAppShell(
             },
             updateState = updateState,
             onCheckForUpdate = onCheckForUpdate,
+            onOpenUpdateSheet = onOpenUpdateSheet,
             departments = allDepartments,
             teachersInDepartment = allTeachers,
             onSelectDepartment = { vm.selectDepartment(it, clearTeacher = true) },

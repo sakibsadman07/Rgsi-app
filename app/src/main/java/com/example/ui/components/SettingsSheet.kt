@@ -107,6 +107,7 @@ fun SettingsSheet(
     onSignInSuccess: (() -> Unit)? = null,
     updateState: UpdateCheckState = UpdateCheckState.Idle,
     onCheckForUpdate: () -> Unit = {},
+    onOpenUpdateSheet: () -> Unit = {},
     departments: List<DepartmentEntry> = DefaultScheduleData.defaultDepartments,
     teachersInDepartment: List<TeacherEntry> = emptyList(),
     onSelectDepartment: (String) -> Unit = {},
@@ -901,7 +902,8 @@ fun SettingsSheet(
                         if (updateState is UpdateCheckState.Available) {
                             Button(
                                 onClick = {
-                                    AppUpdateChecker.openReleaseInBrowser(context, updateState.info.downloadUrl)
+                                    onDismiss()
+                                    onOpenUpdateSheet()
                                 },
                                 modifier = Modifier
                                     .weight(1f)

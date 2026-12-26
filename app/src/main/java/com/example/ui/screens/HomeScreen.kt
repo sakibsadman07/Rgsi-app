@@ -143,6 +143,7 @@ fun HomeScreen(
     onOpenRoutine: () -> Unit,
     availableUpdate: AppUpdateInfo? = null,
     onDismissUpdate: () -> Unit = {},
+    onOpenUpdateSheet: () -> Unit = {},
     departmentHasAnyRoutine: Boolean = true,
     selectedTeacher: TeacherEntry? = null,
     onClearTeacherView: () -> Unit = {},
@@ -427,9 +428,7 @@ fun HomeScreen(
                             }
                             Spacer(Modifier.width(6.dp))
                             Button(
-                                onClick = {
-                                    AppUpdateChecker.openReleaseInBrowser(context, availableUpdate.downloadUrl)
-                                },
+                                onClick = onOpenUpdateSheet,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,

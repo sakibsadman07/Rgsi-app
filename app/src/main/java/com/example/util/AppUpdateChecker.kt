@@ -3,10 +3,19 @@ package com.example.util
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -27,10 +36,25 @@ sealed class UpdateCheckState {
     data object Failed : UpdateCheckState()
 }
 
+sealed class UpdateDownloadState {
+    data object Idle : UpdateDownloadState()
+    data class Downloading(
+        val bytesDownloaded: Long = 0L,
+        val totalBytes: Long = -1L
+    ) : UpdateDownloadState() {
+        val progress: Float?
+            get() = if (totalBytes > 0L) {
+                (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+            } else null
+    }
+    data class NeedsInstallPermission(val apkFile: File) : UpdateDownloadState()
+    data class ReadyToInstall(val apkFile: File) : UpdateDownloadState()
+    data class Error(val isInstallError: Boolean = false) : UpdateDownloadState()
+}
+
 /**
- * Lightweight, rate-limit-free update checker that fetches `version.json`
- * from the repository's latest GitHub Release and opens the safe HTTPS release
- * page in the user's external browser (zero extra permissions, no self-install).
+ * Checks `version.json` from GitHub Releases and supports in-app APK download +
+ * direct FileProvider-backed installation from the update bottom sheet.
  */
 object AppUpdateChecker {
 
@@ -39,6 +63,9 @@ object AppUpdateChecker {
         "https://github.com/$repoSlug/releases/latest/download/version.json"
     val fallbackReleasePageUrl: String =
         "https://github.com/$repoSlug/releases/latest"
+
+    private const val UPDATES_DIR = "updates"
+    private const val MAX_APK_BYTES = 200L * 1024L * 1024L // 200 MB safety cap
 
     private val allowedDownloadHosts = setOf(
         "github.com",
@@ -63,6 +90,80 @@ object AppUpdateChecker {
         }
     }
 
+    private fun updatesDirectory(context: Context): File =
+        File(context.cacheDir, UPDATES_DIR).apply { if (!exists()) mkdirs() }
+
+    private fun apkFileFor(context: Context, buildNumber: Int): File =
+        File(updatesDirectory(context), "rgsi-update-$buildNumber.apk")
+
+    private fun isValidApkFile(file: File): Boolean {
+        if (!file.exists() || file.length() < 4_096L) return false
+        return try {
+            FileInputStream(file).use { input ->
+                val header = ByteArray(4)
+                val read = input.read(header)
+                read == 4 &&
+                    header[0] == 0x50.toByte() && // 'P'
+                    header[1] == 0x4B.toByte() && // 'K'
+                    header[2] == 0x03.toByte() &&
+                    header[3] == 0x04.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Returns an already-downloaded valid APK for [info], if one exists in app cache. */
+    fun cachedApkFor(context: Context, info: AppUpdateInfo): File? {
+        val candidate = apkFileFor(context, info.buildNumber)
+        return candidate.takeIf { isValidApkFile(it) }
+    }
+
+    /** Checks whether Android allows this app to launch the APK package installer. */
+    fun canInstallPackages(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+
+    /** Opens the system "Install unknown apps" toggle scoped strictly to this app. */
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            // Safe no-op if OEM settings activity is unavailable
+        }
+    }
+
+    /** Launches the Android package installer for a downloaded APK via FileProvider. */
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!isValidApkFile(apkFile)) return false
+        return try {
+            val apkUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun checkForUpdate(): UpdateCheckState = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
@@ -76,7 +177,6 @@ object AppUpdateChecker {
                 setRequestProperty("Cache-Control", "no-cache")
             }
 
-            // Handle cross-host HTTPS redirect (github.com -> release-assets.githubusercontent.com)
             var activeConn: HttpURLConnection = connection
             var responseCode = activeConn.responseCode
             var hops = 0
@@ -134,6 +234,126 @@ object AppUpdateChecker {
             }
         } catch (_: Exception) {
             UpdateCheckState.Failed
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    /**
+     * Downloads the release APK from an allowed GitHub HTTPS host straight into cache,
+     * streaming live byte progress back via [onProgress]. Throws [CancellationException]
+     * cleanly and removes partial files if cancelled.
+     */
+    suspend fun downloadApk(
+        context: Context,
+        info: AppUpdateInfo,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): File? = withContext(Dispatchers.IO) {
+        if (!isSafeReleaseUrl(info.downloadUrl)) return@withContext null
+
+        val dir = updatesDirectory(context)
+        val targetFile = apkFileFor(context, info.buildNumber)
+        if (isValidApkFile(targetFile)) {
+            onProgress(targetFile.length(), targetFile.length())
+            return@withContext targetFile
+        }
+
+        val partFile = File(dir, "rgsi-update-${info.buildNumber}.apk.part")
+        if (partFile.exists()) partFile.delete()
+
+        var connection: HttpURLConnection? = null
+        try {
+            var activeUrl = info.downloadUrl.trim()
+            var responseCode = -1
+            var hops = 0
+            while (hops < 5) {
+                currentCoroutineContext().ensureActive()
+                val conn = (URL(activeUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    connectTimeout = 10_000
+                    readTimeout = 20_000
+                    setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                }
+                connection = conn
+                responseCode = conn.responseCode
+                if (responseCode in listOf(301, 302, 303, 307, 308)) {
+                    val nextLoc = conn.getHeaderField("Location") ?: return@withContext null
+                    if (!isSafeReleaseUrl(nextLoc)) return@withContext null
+                    conn.disconnect()
+                    activeUrl = nextLoc
+                    hops++
+                    continue
+                }
+                break
+            }
+
+            val activeConn = connection ?: return@withContext null
+            if (responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+
+            val contentType = activeConn.contentType?.lowercase(Locale.ROOT).orEmpty()
+            if (contentType.contains("text/html")) return@withContext null
+
+            val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                activeConn.contentLengthLong
+            } else {
+                activeConn.contentLength.toLong()
+            }
+            if (totalBytes > MAX_APK_BYTES) return@withContext null
+
+            var downloaded = 0L
+            var lastEmitMs = 0L
+            onProgress(0L, totalBytes)
+
+            activeConn.inputStream.use { input ->
+                FileOutputStream(partFile).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        downloaded += read
+                        if (downloaded > MAX_APK_BYTES) {
+                            partFile.delete()
+                            return@withContext null
+                        }
+                        output.write(buffer, 0, read)
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 65L) {
+                            lastEmitMs = now
+                            onProgress(downloaded, totalBytes)
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            if (!isValidApkFile(partFile)) {
+                partFile.delete()
+                return@withContext null
+            }
+
+            // Clean up any older cached APK files
+            dir.listFiles()?.forEach { file ->
+                if (file.name != partFile.name && file.name != targetFile.name && file.name.endsWith(".apk")) {
+                    file.delete()
+                }
+            }
+
+            if (targetFile.exists()) targetFile.delete()
+            if (!partFile.renameTo(targetFile)) {
+                partFile.copyTo(targetFile, overwrite = true)
+                partFile.delete()
+            }
+
+            onProgress(targetFile.length(), targetFile.length())
+            targetFile
+        } catch (ce: CancellationException) {
+            partFile.delete()
+            throw ce
+        } catch (_: Exception) {
+            partFile.delete()
+            null
         } finally {
             connection?.disconnect()
         }
