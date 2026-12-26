@@ -69,6 +69,7 @@ object AppUpdateChecker {
 
     private val allowedDownloadHosts = setOf(
         "github.com",
+        "github-releases.githubusercontent.com",
         "release-assets.githubusercontent.com",
         "objects.githubusercontent.com"
     )
