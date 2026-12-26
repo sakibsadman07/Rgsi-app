@@ -694,13 +694,14 @@ fun TimelinePastelCardShell(
     startTimeLabel: String,
     subjectColor: Color?,
     modifier: Modifier = Modifier,
+    endTimeLabel: String? = null,
     isHighlighted: Boolean = false,
     isFinished: Boolean = false,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
-    horizontalPadding: Dp = 16.dp,
-    verticalPadding: Dp = 14.dp,
-    verticalSpacing: Dp = 5.dp,
+    horizontalPadding: Dp = 18.dp,
+    verticalPadding: Dp = 18.dp,
+    verticalSpacing: Dp = 7.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val accent = LocalAccentGradient.current
@@ -736,25 +737,38 @@ fun TimelinePastelCardShell(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Left timeline start-time rail
-        Box(
+        // Left timeline start-to-end time rail (e.g. "8:00" / "to 10:25")
+        Column(
             modifier = Modifier
-                .width(48.dp)
+                .width(60.dp)
                 .padding(top = verticalPadding + 1.dp),
-            contentAlignment = Alignment.TopEnd
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = startTimeLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground.copy(
-                    alpha = if (isFinished) 0.62f else 0.94f
+                    alpha = if (isFinished) 0.62f else 0.95f
                 ),
                 maxLines = 1,
                 softWrap = false
             )
+            if (!endTimeLabel.isNullOrBlank()) {
+                Text(
+                    text = endTimeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(
+                        alpha = if (isFinished) 0.45f else 0.68f
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
 
         // Right pastel rounded subject card
@@ -791,7 +805,7 @@ fun TimelinePastelCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 82.dp)
+                        .heightIn(min = 104.dp)
                         .finishedClassSeasonalFinish(
                             season = if (isFinished) accent.activeSeason else AppSeason.NONE,
                             progress = finishedProgress,

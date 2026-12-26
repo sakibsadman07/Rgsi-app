@@ -111,10 +111,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.example.R
+import com.example.data.AppLanguage
 import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
@@ -423,8 +425,14 @@ fun RoutinePeriodCard(
     val startTimeShort = remember(entry.startTime, strings.lang) {
         LocaleUtils.formatTimeShort(entry.startTime, strings.lang)
     }
-    val timeRangeShort = remember(entry.startTime, entry.endTime, strings.lang) {
-        LocaleUtils.formatTimeRangeShort(entry.startTime, entry.endTime, strings.lang)
+    val endTimeShort = remember(entry.endTime, strings.lang) {
+        LocaleUtils.formatTimeShort(entry.endTime, strings.lang)
+    }
+    val endTimeRailLabel = remember(endTimeShort, strings.lang) {
+        if (strings.lang == AppLanguage.BN) "– $endTimeShort" else "to $endTimeShort"
+    }
+    val timeRangeShort = remember(startTimeShort, endTimeShort, strings.lang) {
+        if (strings.lang == AppLanguage.BN) "$startTimeShort – $endTimeShort" else "$startTimeShort to $endTimeShort"
     }
     val teacherShort = remember(entry.teacher, entry.teacherCode) {
         entry.teacherCode.trim().ifBlank { entry.teacher.trim() }.takeIf { it.isNotEmpty() }
@@ -451,12 +459,13 @@ fun RoutinePeriodCard(
     if (entry.freePeriod) {
         TimelinePastelCardShell(
             startTimeLabel = startTimeShort,
+            endTimeLabel = endTimeRailLabel,
             subjectColor = null,
             isFinished = isFinished,
             modifier = modifier.testTag("free_period_card_${entry.id}"),
-            horizontalPadding = 16.dp,
-            verticalPadding = 12.dp,
-            verticalSpacing = 4.dp
+            horizontalPadding = 18.dp,
+            verticalPadding = 16.dp,
+            verticalSpacing = 5.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -467,15 +476,15 @@ fun RoutinePeriodCard(
                     imageVector = Icons.Outlined.FreeBreakfast,
                     contentDescription = strings.freePeriodLabel,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = strings.freePeriodLabel,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -506,15 +515,16 @@ fun RoutinePeriodCard(
 
     TimelinePastelCardShell(
         startTimeLabel = startTimeShort,
+        endTimeLabel = endTimeRailLabel,
         subjectColor = subjectColor,
         isHighlighted = isHighlighted,
         isFinished = isFinished,
         onClick = if (entry.isCombined) ({ expanded = !expanded }) else null,
         onClickLabel = if (entry.isCombined) strings.combinedBreakdown else null,
         modifier = modifier.testTag("routine_card_${entry.id}"),
-        horizontalPadding = 16.dp,
-        verticalPadding = 14.dp,
-        verticalSpacing = 5.dp
+        horizontalPadding = 18.dp,
+        verticalPadding = 18.dp,
+        verticalSpacing = 7.dp
     ) {
         // 1. Bold subject-colored title + inline solid pill badge (Live / Next class)
         Row(
@@ -529,7 +539,7 @@ fun RoutinePeriodCard(
             ) {
                 Text(
                     text = entry.subject,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                     maxLines = 2,
@@ -563,15 +573,15 @@ fun RoutinePeriodCard(
                     imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = strings.combinedBreakdown,
                     tint = metaColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
 
-        // 2. Clean compact meta line (8:00 – 8:45 · MR · Room 2203)
+        // 2. Clean compact meta line (8:00 to 10:25 · MR · Room 2203)
         Text(
             text = metaLine,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = metaColor,
             maxLines = 2,

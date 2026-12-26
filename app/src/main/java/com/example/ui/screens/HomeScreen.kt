@@ -63,6 +63,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -996,8 +998,8 @@ private fun HomeClassEndNotificationCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .glassPanelFinish(accent.isDark, accent.isLiteMode)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1012,49 +1014,21 @@ private fun HomeClassEndNotificationCard(
                     },
                     contentDescription = strings.notifCardTitle,
                     tint = if (notificationsEnabled) blueAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = strings.notifCardTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (notificationsEnabled) strings.notifEnabledStatus else strings.notifOffDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (notificationsEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
+                Text(
+                    text = strings.notifCardTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
 
-                if (notificationsEnabled) {
-                    OutlinedButton(
-                        onClick = {
-                            permissionDenied = false
-                            onSetNotifications(false)
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("home_notifications_toggle_button")
-                    ) {
-                        Text(
-                            text = strings.notifDisableBtn,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = {
+                Switch(
+                    checked = notificationsEnabled,
+                    onCheckedChange = { wantOn ->
+                        if (wantOn) {
                             val currentlyGranted = ClassReminderReceiver.hasNotificationPermission(context)
                             permissionGranted = currentlyGranted
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !currentlyGranted) {
@@ -1063,22 +1037,19 @@ private fun HomeClassEndNotificationCard(
                                 permissionDenied = false
                                 onSetNotifications(true)
                             }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("home_notifications_toggle_button")
-                    ) {
-                        Text(
-                            text = strings.notifEnableBtn,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                        } else {
+                            permissionDenied = false
+                            onSetNotifications(false)
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = blueAccent,
+                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ),
+                    modifier = Modifier.testTag("home_notifications_toggle_button")
+                )
             }
 
             val showDeniedBanner = permissionDenied ||
@@ -1087,136 +1058,35 @@ private fun HomeClassEndNotificationCard(
                 notificationsEnabled &&
                 (!systemNotifsEnabled || reminderResult?.status == ReminderStatus.SYSTEM_BLOCKED)
 
-            if (showDeniedBanner) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                    modifier = Modifier.testTag("home_notifications_denied_banner")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = strings.notifDeniedMsg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        TextButton(
-                            onClick = openNotificationSettings,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            modifier = Modifier.testTag("home_open_notif_settings_button")
-                        ) {
-                            Text(
-                                text = strings.notifOpenSettingsBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            } else if (showSystemBlockedBanner) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                    modifier = Modifier.testTag("home_notifications_blocked_banner")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = strings.notifSystemBlockedMsg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        TextButton(
-                            onClick = openNotificationSettings,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            modifier = Modifier.testTag("home_open_notif_settings_button")
-                        ) {
-                            Text(
-                                text = strings.notifOpenSettingsBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            } else if (notificationsEnabled && reminderResult != null) {
-                val (statusMsg, isWarning) = when (reminderResult.status) {
-                    ReminderStatus.WEEKEND_OR_NO_CLASSES -> strings.notifWeekendNoClassesMsg to false
-                    ReminderStatus.NO_REMAINING_TODAY -> strings.notifNoRemainingToday to false
-                    ReminderStatus.ALARM_UNSUPPORTED -> strings.notifAlarmUnsupportedMsg to true
-                    ReminderStatus.SCHEDULE_FAILED -> strings.notifScheduleFailedMsg to true
-                    ReminderStatus.ACTIVE -> strings.notifScheduledSummary(
-                        count = reminderResult.scheduledCount,
-                        nextSubject = reminderResult.nextSubject,
-                        nextTime = reminderResult.nextTriggerTimeLabel
-                    ) to false
-                    ReminderStatus.PERMISSION_DENIED -> strings.notifDeniedMsg to true
-                    ReminderStatus.SYSTEM_BLOCKED -> strings.notifSystemBlockedMsg to true
-                    ReminderStatus.DISABLED -> strings.notifOffDesc to false
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isWarning) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    },
-                    modifier = Modifier.testTag("home_notifications_status_banner")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = statusMsg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isWarning) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            }
-                        )
-                        if (reminderResult.status == ReminderStatus.ACTIVE && !reminderResult.exactBackgroundAlarmAvailable) {
-                            Text(
-                                text = strings.notifBgInexactHint,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Honest OS/background limitation note
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            if (showDeniedBanner || showSystemBlockedBanner) {
+                Row(
                     modifier = Modifier
-                        .padding(top = 1.dp)
-                        .size(14.dp)
-                )
-                Text(
-                    text = strings.notifLimitationNote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                        .fillMaxWidth()
+                        .testTag(
+                            if (showDeniedBanner) "home_notifications_denied_banner"
+                            else "home_notifications_blocked_banner"
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (showDeniedBanner) strings.notifDeniedMsg else strings.notifSystemBlockedMsg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = openNotificationSettings,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("home_open_notif_settings_button")
+                    ) {
+                        Text(
+                            text = strings.notifOpenSettingsBtn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
     }

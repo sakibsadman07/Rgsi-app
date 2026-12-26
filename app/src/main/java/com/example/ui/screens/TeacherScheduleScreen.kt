@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.AppLanguage
 import com.example.data.ClassDay
 import com.example.data.ClassStatus
@@ -751,8 +752,14 @@ private fun TeacherClassCard(
     val startTimeShort = remember(entry.startTime, strings.lang) {
         LocaleUtils.formatTimeShort(entry.startTime, strings.lang)
     }
-    val timeRangeShort = remember(entry.startTime, entry.endTime, strings.lang) {
-        LocaleUtils.formatTimeRangeShort(entry.startTime, entry.endTime, strings.lang)
+    val endTimeShort = remember(entry.endTime, strings.lang) {
+        LocaleUtils.formatTimeShort(entry.endTime, strings.lang)
+    }
+    val endTimeRailLabel = remember(endTimeShort, strings.lang) {
+        if (strings.lang == AppLanguage.BN) "– $endTimeShort" else "to $endTimeShort"
+    }
+    val timeRangeShort = remember(startTimeShort, endTimeShort, strings.lang) {
+        if (strings.lang == AppLanguage.BN) "$startTimeShort – $endTimeShort" else "$startTimeShort to $endTimeShort"
     }
     val roomShort = remember(entry.room, strings.room, strings.lang) {
         val clean = entry.room.trim()
@@ -779,15 +786,16 @@ private fun TeacherClassCard(
 
     TimelinePastelCardShell(
         startTimeLabel = startTimeShort,
+        endTimeLabel = endTimeRailLabel,
         subjectColor = subjectColor,
         isHighlighted = isLive,
         isFinished = isFinished,
         onClick = if (hasExpandableDetails) ({ expanded = !expanded }) else null,
         onClickLabel = if (hasExpandableDetails) strings.lpgTapForDetails else null,
         modifier = Modifier.testTag("teacher_class_card_${merged.key}"),
-        horizontalPadding = 16.dp,
-        verticalPadding = 14.dp,
-        verticalSpacing = 5.dp
+        horizontalPadding = 18.dp,
+        verticalPadding = 18.dp,
+        verticalSpacing = 7.dp
     ) {
         // 1. Bold subject-colored title + inline Live / Finished badge + expand chevron
         Row(
@@ -802,7 +810,7 @@ private fun TeacherClassCard(
             ) {
                 Text(
                     text = entry.subject.ifBlank { strings.infoNotAdded },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                     maxLines = 2,
@@ -829,7 +837,7 @@ private fun TeacherClassCard(
                     imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = strings.lpgTapForDetails,
                     tint = metaColor,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -837,7 +845,7 @@ private fun TeacherClassCard(
         // 2. Clean compact meta line (time · department · room)
         Text(
             text = metaLine,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = metaColor,
             maxLines = 2,
