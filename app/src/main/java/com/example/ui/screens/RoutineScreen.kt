@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
+import com.example.data.ClassStatus
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
@@ -382,13 +383,18 @@ fun RoutineScreen(
                             )
                         }
                     } else {
+                        val hasLiveNow = isViewingToday && liveStatuses.values.any { it == ClassStatus.LIVE }
+                        val nextClassId = if (isViewingToday && !hasLiveNow) {
+                            selectedDayEntries.firstOrNull { !it.freePeriod && liveStatuses[it.id] == ClassStatus.UPCOMING }?.id
+                        } else null
                         items(selectedDayEntries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,
                                 status = if (isViewingToday) liveStatuses[entry.id] else null,
                                 nowMillis = if (isViewingToday) nowMillis else null,
-                                showBreakdownDefault = entry.isCombined
+                                showBreakdownDefault = entry.isCombined,
+                                isNextClass = entry.id == nextClassId
                             )
                         }
                     }

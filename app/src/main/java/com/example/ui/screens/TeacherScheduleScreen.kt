@@ -81,6 +81,8 @@ import com.example.ui.components.CreditFooter
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusBanner
 import com.example.ui.components.TeacherPickerDialog
+import com.example.ui.components.TimelineHighlightPill
+import com.example.ui.components.TimelinePastelCardShell
 import com.example.ui.components.frostedGlassSheen
 import com.example.ui.components.glassPanelFinish
 import com.example.ui.components.subtleCardEntrance
@@ -93,6 +95,8 @@ import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
 import com.example.ui.theme.frostedCardFill
 import com.example.ui.theme.frostedGlassBorder
+import com.example.ui.theme.pastelSubjectMetaColor
+import com.example.ui.theme.pastelSubjectTitleColor
 import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.util.AppStrings
 import com.example.util.LocaleUtils
@@ -744,186 +748,110 @@ private fun TeacherClassCard(
         } else null
     }
 
+    val startTimeShort = remember(entry.startTime, strings.lang) {
+        LocaleUtils.formatTimeShort(entry.startTime, strings.lang)
+    }
+    val timeRangeShort = remember(entry.startTime, entry.endTime, strings.lang) {
+        LocaleUtils.formatTimeRangeShort(entry.startTime, entry.endTime, strings.lang)
+    }
+    val roomShort = remember(entry.room, strings.room, strings.lang) {
+        val clean = entry.room.trim()
+        if (clean.isNotEmpty() && clean != "—") {
+            "${strings.room} ${LocaleUtils.localizeDigits(clean, strings.lang)}"
+        } else null
+    }
+    val metaLine = remember(showWeekdayBadge, weekdayText, timeRangeShort, departmentLabel, roomShort) {
+        listOfNotNull(
+            if (showWeekdayBadge) weekdayText else null,
+            timeRangeShort,
+            departmentLabel,
+            roomShort
+        ).joinToString(" · ")
+    }
+    val titleColor = remember(subjectColor, accent.isDark) {
+        pastelSubjectTitleColor(subjectColor, accent.isDark)
+    }
+    val metaColor = remember(accent.isDark) { pastelSubjectMetaColor(accent.isDark) }
+
     val isLive = status == ClassStatus.LIVE
     val isFinished = status == ClassStatus.FINISHED
     val hasExpandableDetails = merged.isLpgCombined || !entry.note.isNullOrBlank() || entry.subjectCode.isNotBlank() || semesterDisplay.isNotBlank()
 
-    CompactScheduleCardShell(
-        accentColor = subjectColor,
-        isLive = isLive,
-        isMuted = isFinished,
+    TimelinePastelCardShell(
+        startTimeLabel = startTimeShort,
+        subjectColor = subjectColor,
+        isHighlighted = isLive,
         isFinished = isFinished,
         onClick = if (hasExpandableDetails) ({ expanded = !expanded }) else null,
         onClickLabel = if (hasExpandableDetails) strings.lpgTapForDetails else null,
         modifier = Modifier.testTag("teacher_class_card_${merged.key}"),
         horizontalPadding = 16.dp,
-        verticalPadding = 13.dp,
-        verticalSpacing = 6.dp
+        verticalPadding = 14.dp,
+        verticalSpacing = 5.dp
     ) {
-        // 1. Subject name (clearest) + compact status label + expand chevron
+        // 1. Bold subject-colored title + inline Live / Finished badge + expand chevron
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(subjectColor)
-                )
                 Text(
                     text = entry.subject.ifBlank { strings.infoNotAdded },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (status != null || hasExpandableDetails) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    if (status != null) {
-                        CompactStatusLabel(status = status, strings = strings)
-                    }
-                    if (hasExpandableDetails) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = strings.lpgTapForDetails,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Time (easily scannable) + inline live/upcoming countdown
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = if (isLive) {
-                        if (accent.isDark) StatusLiveFgDark else StatusLiveFg
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = timeRangeText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
-            if (countdown != null) {
-                CompactCountdownLabel(
-                    countdown = countdown,
-                    subjectColor = subjectColor,
-                    strings = strings,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.align(Alignment.CenterVertically)
                 )
+                if (isLive) {
+                    TimelineHighlightPill(
+                        label = strings.statusLive,
+                        subjectColor = subjectColor,
+                        isLive = true,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                } else if (status != null) {
+                    CompactStatusLabel(
+                        status = status,
+                        strings = strings,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
             }
-        }
-
-        // 3. Department label (clean inline text, subtle primary highlight for combined LPG)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("teacher_class_dept_${merged.key}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.School,
-                contentDescription = null,
-                tint = if (merged.isLpgCombined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = departmentLabel,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (merged.isLpgCombined) FontWeight.Bold else FontWeight.Medium,
-                color = if (merged.isLpgCombined) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (merged.isLpgCombined && !expanded) {
-                Text(
-                    text = "•  ${strings.lpgTapForDetails}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            if (hasExpandableDetails) {
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = strings.lpgTapForDetails,
+                    tint = metaColor,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        // 4. Room & period range (with weekday in full-week view) using consistent outline icons
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.MeetingRoom,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = if (showWeekdayBadge) "$weekdayText • $roomDisplay" else roomDisplay,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Layers,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "$periodText ($durationText)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        // 2. Clean compact meta line (time · department · room)
+        Text(
+            text = metaLine,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = metaColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("teacher_class_dept_${merged.key}")
+        )
+
+        if (countdown != null) {
+            CompactCountdownLabel(
+                countdown = countdown,
+                subjectColor = subjectColor,
+                strings = strings,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
 
         if (!entry.note.isNullOrBlank() && !expanded) {

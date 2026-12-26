@@ -157,6 +157,24 @@ object LocaleUtils {
         }
     }
 
+    fun formatTimeShort(hhMm: String, lang: AppLanguage): String {
+        val total = parseTimeMinutes(hhMm) ?: return hhMm
+        val hour24 = total / 60
+        val minute = total % 60
+        val hour12 = when {
+            hour24 == 0 -> 12
+            hour24 > 12 -> hour24 - 12
+            else -> hour24
+        }
+        val mm = String.format(Locale.ROOT, "%02d", minute)
+        val raw = "$hour12:$mm"
+        return if (lang == AppLanguage.BN) localizeDigits(raw, AppLanguage.BN) else raw
+    }
+
+    fun formatTimeRangeShort(startHhMm: String, endHhMm: String, lang: AppLanguage): String {
+        return "${formatTimeShort(startHhMm, lang)} – ${formatTimeShort(endHhMm, lang)}"
+    }
+
     fun formatTimeRange(startHhMm: String, endHhMm: String, lang: AppLanguage): String {
         return "${formatTime12h(startHhMm, lang)} – ${formatTime12h(endHhMm, lang)}"
     }
@@ -625,6 +643,7 @@ class AppStrings(val lang: AppLanguage) {
     val createdBy = "Created by Sakib Sadman"
 
     // App Updates (GitHub Releases)
+    val nextClassBadge = if (bn) "পরের ক্লাস" else "Next class"
     val updateBannerTitle = if (bn) "নতুন আপডেট এসেছে" else "New update available"
     val updateDownloadBtn = if (bn) "আপডেট ডাউনলোড" else "Download"
     val updateLaterBtn = if (bn) "পরে" else "Later"

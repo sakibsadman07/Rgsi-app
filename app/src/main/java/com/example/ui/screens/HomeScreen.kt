@@ -545,13 +545,18 @@ fun HomeScreen(
                 } else if (resolution.isShowingToday) {
                     // Active class day before 1:15 PM
                     val todayEntries = resolution.todayEntries
+                    val hasLiveToday = todayStatuses.values.any { it == ClassStatus.LIVE }
+                    val nextClassId = if (!hasLiveToday) {
+                        todayEntries.firstOrNull { !it.freePeriod && todayStatuses[it.id] == ClassStatus.UPCOMING }?.id
+                    } else null
 
                     items(todayEntries, key = { it.id }, contentType = { "routine_card" }) { entry ->
                         RoutinePeriodCard(
                             entry = entry,
                             strings = strings,
                             status = todayStatuses[entry.id],
-                            nowMillis = nowMillis
+                            nowMillis = nowMillis,
+                            isNextClass = entry.id == nextClassId
                         )
                     }
                 } else {
@@ -592,12 +597,14 @@ fun HomeScreen(
                         }
                     } else {
                         val nextEntries = resolution.targetEntries
+                        val firstNextClassId = nextEntries.firstOrNull { !it.freePeriod }?.id
 
                         items(nextEntries, key = { "next_${it.id}" }, contentType = { "routine_card" }) { entry ->
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,
-                                status = null
+                                status = null,
+                                isNextClass = entry.id == firstNextClassId
                             )
                         }
                     }

@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,7 +68,11 @@ import com.example.ui.theme.StatusLiveBgDark
 import com.example.ui.theme.AppSeason
 import com.example.ui.theme.StatusLiveFg
 import com.example.ui.theme.StatusLiveFgDark
+import com.example.ui.theme.TimelineCardShape
 import com.example.ui.theme.frostedCardFill
+import com.example.ui.theme.pastelSubjectBorderColor
+import com.example.ui.theme.pastelSubjectCardFill
+import com.example.ui.theme.pastelSubjectPillBg
 import com.example.ui.theme.seasonalPaletteFor
 import com.example.ui.theme.frostedGlassBorderBrush
 import com.example.ui.theme.subjectBadgeBg
@@ -671,6 +677,172 @@ fun CompactScheduleCardShell(
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing),
                 content = content
+            )
+        }
+    }
+}
+
+/**
+ * Timeline-style pastel schedule card container matching the redesigned card look:
+ * - Left time rail displaying the short start time (e.g. "8:00", "8:45", "11:00").
+ * - Right rounded pastel subject card (`20.dp` radius), borderless by default or framed with
+ *   a crisp `1.8.dp` solid subject-colored outline when [isHighlighted] (live / next class).
+ * - Preserves [SeasonalFinishedCardHost] and [finishedClassSeasonalFinish] on finished classes.
+ */
+@Composable
+fun TimelinePastelCardShell(
+    startTimeLabel: String,
+    subjectColor: Color?,
+    modifier: Modifier = Modifier,
+    isHighlighted: Boolean = false,
+    isFinished: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    horizontalPadding: Dp = 16.dp,
+    verticalPadding: Dp = 14.dp,
+    verticalSpacing: Dp = 5.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val accent = LocalAccentGradient.current
+    val activeSeason = if (isFinished && !accent.isLiteMode) accent.activeSeason else AppSeason.NONE
+    val finishedProgress by if (accent.reduceMotion || accent.isLiteMode) {
+        androidx.compose.runtime.rememberUpdatedState(if (activeSeason != AppSeason.NONE) 1f else 0f)
+    } else {
+        animateFloatAsState(
+            targetValue = if (activeSeason != AppSeason.NONE) 1f else 0f,
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            label = "timeline_finished_season_transition"
+        )
+    }
+
+    val cardFill = if (subjectColor != null) {
+        pastelSubjectCardFill(subjectColor, accent.isDark, accent.isLiteMode)
+    } else {
+        if (accent.isDark) Color(0xD81B2030) else Color(0xFFF1F5F9)
+    }
+    val cardBorder: BorderStroke? = when {
+        isHighlighted && subjectColor != null -> BorderStroke(
+            width = 1.8.dp,
+            color = pastelSubjectBorderColor(subjectColor, accent.isDark)
+        )
+        accent.isDark && !accent.isLiteMode -> BorderStroke(
+            width = 0.8.dp,
+            color = Color.White.copy(alpha = 0.10f)
+        )
+        else -> null
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Left timeline start-time rail
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .padding(top = verticalPadding + 1.dp),
+            contentAlignment = Alignment.TopEnd
+        ) {
+            Text(
+                text = startTimeLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground.copy(
+                    alpha = if (isFinished) 0.62f else 0.94f
+                ),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        // Right pastel rounded subject card
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .clip(TimelineCardShape)
+                            .pressScaleFeedback(interactionSource, accent.reduceMotion, pressedScale = 0.985f)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple(),
+                                onClickLabel = onClickLabel,
+                                onClick = onClick
+                            )
+                    } else Modifier
+                ),
+            shape = TimelineCardShape,
+            color = cardFill,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 0.dp,
+            border = cardBorder
+        ) {
+            SeasonalFinishedCardHost(
+                season = activeSeason,
+                enabled = isFinished &&
+                    activeSeason != AppSeason.NONE &&
+                    !accent.isLiteMode &&
+                    !accent.reduceMotion,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 82.dp)
+                        .finishedClassSeasonalFinish(
+                            season = if (isFinished) accent.activeSeason else AppSeason.NONE,
+                            progress = finishedProgress,
+                            isDark = accent.isDark,
+                            isLiteMode = accent.isLiteMode
+                        )
+                        .then(if (isFinished) Modifier.alpha(if (accent.isDark) 0.80f else 0.86f) else Modifier)
+                        .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                    verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+/** Solid subject-colored pill badge used inside highlighted Live / Next class cards. */
+@Composable
+fun TimelineHighlightPill(
+    label: String,
+    subjectColor: Color,
+    isLive: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalAccentGradient.current.isDark
+    val bg = remember(subjectColor, isDark) { pastelSubjectPillBg(subjectColor, isDark) }
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (isLive) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

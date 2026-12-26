@@ -165,3 +165,54 @@ fun subjectBadgeFg(subjectColor: Color, isDark: Boolean): Color {
 fun subjectCardBorder(subjectColor: Color, isDark: Boolean, fallback: Color): Color {
     return frostedGlassBorder(isDark = isDark, isLiteMode = false, subjectColor = subjectColor)
 }
+
+/** Spacious rounded shape (20.dp) matching the timeline pastel schedule card redesign. */
+val TimelineCardShape = RoundedCornerShape(20.dp)
+
+/**
+ * Soft pastel card fill tinted by each subject's own accent color:
+ * - Light mode: luminous airy pastel (matches rose/peach/periwinkle/mint/lavender cards).
+ * - Dark mode: rich deep muted jewel-tint so subject color stays clear over dark wallpaper.
+ * - Lite mode: solid opaque tint for zero alpha overdraw cost.
+ */
+fun pastelSubjectCardFill(subjectColor: Color, isDark: Boolean, isLiteMode: Boolean): Color {
+    return if (isDark) {
+        val mixed = lerp(subjectColor, Color(0xFF111521), 0.76f)
+        if (isLiteMode) mixed else mixed.copy(alpha = 0.90f)
+    } else {
+        lerp(subjectColor, Color.White, 0.85f)
+    }
+}
+
+/** Deep legible subject-colored title (light mode) or luminous pastel title (dark mode). */
+fun pastelSubjectTitleColor(subjectColor: Color, isDark: Boolean): Color {
+    return if (isDark) {
+        lerp(subjectColor, Color.White, 0.58f)
+    } else {
+        lerp(subjectColor, Color.Black, 0.42f)
+    }
+}
+
+/** Solid accent border color reserved for the highlighted live / next class card. */
+fun pastelSubjectBorderColor(subjectColor: Color, isDark: Boolean): Color {
+    return if (isDark) {
+        lerp(subjectColor, Color.White, 0.28f)
+    } else {
+        lerp(subjectColor, Color.Black, 0.28f)
+    }
+}
+
+/** Solid pill background color matching the highlighted card border. */
+fun pastelSubjectPillBg(subjectColor: Color, isDark: Boolean): Color {
+    return if (isDark) {
+        lerp(subjectColor, Color.Black, 0.16f)
+    } else {
+        lerp(subjectColor, Color.Black, 0.28f)
+    }
+}
+
+/** Crisp high-contrast muted metadata color inside pastel subject cards. */
+fun pastelSubjectMetaColor(isDark: Boolean): Color {
+    return if (isDark) Color(0xFFD5DCEB) else Color(0xFF334155)
+}
+
