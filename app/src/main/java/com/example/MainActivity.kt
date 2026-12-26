@@ -113,6 +113,7 @@ import com.example.ui.theme.RgsiAppTheme
 import com.example.util.AppStrings
 import com.example.util.AppUpdateChecker
 import com.example.util.AppUpdateInfo
+import com.example.util.DownloadResult
 import com.example.util.UpdateCheckState
 import com.example.util.UpdateDownloadState
 import com.example.viewmodel.RgsiViewModel
@@ -232,19 +233,22 @@ private fun AppRoot() {
         downloadState = UpdateDownloadState.Downloading()
         downloadJob = scope.launch {
             try {
-                val downloaded = AppUpdateChecker.downloadApk(
-                    context = context.applicationContext,
-                    info = info
-                ) { bytes, total ->
-                    downloadState = UpdateDownloadState.Downloading(
-                        bytesDownloaded = bytes,
-                        totalBytes = total
+                downloadState = when (
+                    val result = AppUpdateChecker.downloadApk(
+                        context = context.applicationContext,
+                        info = info
+                    ) { bytes, total ->
+                        downloadState = UpdateDownloadState.Downloading(
+                            bytesDownloaded = bytes,
+                            totalBytes = total
+                        )
+                    }
+                ) {
+                    is DownloadResult.Success -> UpdateDownloadState.ReadyToInstall(result.apkFile)
+                    is DownloadResult.Failure -> UpdateDownloadState.Error(
+                        isInstallError = false,
+                        detail = result.reason
                     )
-                }
-                downloadState = if (downloaded != null) {
-                    UpdateDownloadState.ReadyToInstall(downloaded)
-                } else {
-                    UpdateDownloadState.Error(isInstallError = false)
                 }
             } catch (_: CancellationException) {
                 downloadState = UpdateDownloadState.Idle

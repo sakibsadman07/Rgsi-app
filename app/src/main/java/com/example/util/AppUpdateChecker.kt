@@ -49,7 +49,12 @@ sealed class UpdateDownloadState {
     }
     data class NeedsInstallPermission(val apkFile: File) : UpdateDownloadState()
     data class ReadyToInstall(val apkFile: File) : UpdateDownloadState()
-    data class Error(val isInstallError: Boolean = false) : UpdateDownloadState()
+    data class Error(val isInstallError: Boolean = false, val detail: String? = null) : UpdateDownloadState()
+}
+
+sealed class DownloadResult {
+    data class Success(val apkFile: File) : DownloadResult()
+    data class Failure(val reason: String) : DownloadResult()
 }
 
 /**
@@ -80,12 +85,14 @@ object AppUpdateChecker {
     fun isSafeReleaseUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val trimmed = url.trim()
-        if (!trimmed.startsWith("https://") || trimmed.length > 500 || trimmed.any { it.isWhitespace() }) {
+        // GitHub release asset redirects include long signed SAS/JWT query strings (~1 KB+).
+        if (!trimmed.startsWith("https://") || trimmed.length > 4_096 || trimmed.any { it.isWhitespace() }) {
             return false
         }
         return try {
             val host = Uri.parse(trimmed).host?.lowercase(Locale.ROOT) ?: return false
-            host in allowedDownloadHosts
+            host in allowedDownloadHosts ||
+                (host.startsWith("github-production-release-asset-") && host.endsWith(".s3.amazonaws.com"))
         } catch (_: Exception) {
             false
         }
@@ -168,36 +175,36 @@ object AppUpdateChecker {
     suspend fun checkForUpdate(): UpdateCheckState = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val url = URL(metadataUrl)
-            connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = true
-                connectTimeout = 6_000
-                readTimeout = 6_000
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Cache-Control", "no-cache")
-            }
-
-            var activeConn: HttpURLConnection = connection
-            var responseCode = activeConn.responseCode
+            var activeUrl = metadataUrl
+            var activeConn: HttpURLConnection
+            var responseCode = -1
             var hops = 0
-            while (responseCode in listOf(301, 302, 303, 307, 308) && hops < 4) {
-                val nextLoc = activeConn.getHeaderField("Location") ?: break
-                if (!isSafeReleaseUrl(nextLoc)) return@withContext UpdateCheckState.Failed
-                activeConn.disconnect()
-                val nextConn = (URL(nextLoc).openConnection() as HttpURLConnection).apply {
+            while (hops < 8) {
+                val conn = (URL(activeUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     instanceFollowRedirects = false
-                    connectTimeout = 6_000
-                    readTimeout = 6_000
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("User-Agent", "RGSI-INSIDER-Android/${BuildConfig.VERSION_NAME}")
                 }
-                connection = nextConn
-                activeConn = nextConn
-                responseCode = activeConn.responseCode
-                hops++
+                connection = conn
+                activeConn = conn
+                responseCode = conn.responseCode
+                if (responseCode in listOf(301, 302, 303, 307, 308)) {
+                    val rawLoc = conn.getHeaderField("Location") ?: break
+                    val resolved = URL(URL(activeUrl), rawLoc).toString()
+                    if (!isSafeReleaseUrl(resolved)) return@withContext UpdateCheckState.Failed
+                    conn.disconnect()
+                    activeUrl = resolved
+                    hops++
+                    continue
+                }
+                break
             }
 
+            activeConn = connection ?: return@withContext UpdateCheckState.Failed
             if (responseCode != HttpURLConnection.HTTP_OK) {
                 return@withContext UpdateCheckState.Failed
             }
@@ -249,14 +256,16 @@ object AppUpdateChecker {
         context: Context,
         info: AppUpdateInfo,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
-    ): File? = withContext(Dispatchers.IO) {
-        if (!isSafeReleaseUrl(info.downloadUrl)) return@withContext null
+    ): DownloadResult = withContext(Dispatchers.IO) {
+        if (!isSafeReleaseUrl(info.downloadUrl)) {
+            return@withContext DownloadResult.Failure("Invalid download URL")
+        }
 
         val dir = updatesDirectory(context)
         val targetFile = apkFileFor(context, info.buildNumber)
         if (isValidApkFile(targetFile)) {
             onProgress(targetFile.length(), targetFile.length())
-            return@withContext targetFile
+            return@withContext DownloadResult.Success(targetFile)
         }
 
         val partFile = File(dir, "rgsi-update-${info.buildNumber}.apk.part")
@@ -267,40 +276,52 @@ object AppUpdateChecker {
             var activeUrl = info.downloadUrl.trim()
             var responseCode = -1
             var hops = 0
-            while (hops < 5) {
+            while (hops < 8) {
                 currentCoroutineContext().ensureActive()
                 val conn = (URL(activeUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     instanceFollowRedirects = false
-                    connectTimeout = 10_000
-                    readTimeout = 20_000
-                    setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                    connectTimeout = 12_000
+                    readTimeout = 30_000
+                    setRequestProperty("Accept", "*/*")
+                    setRequestProperty("User-Agent", "RGSI-INSIDER-Android/${BuildConfig.VERSION_NAME}")
                 }
                 connection = conn
                 responseCode = conn.responseCode
                 if (responseCode in listOf(301, 302, 303, 307, 308)) {
-                    val nextLoc = conn.getHeaderField("Location") ?: return@withContext null
-                    if (!isSafeReleaseUrl(nextLoc)) return@withContext null
+                    val rawLoc = conn.getHeaderField("Location")
+                        ?: return@withContext DownloadResult.Failure("Empty redirect")
+                    val resolved = URL(URL(activeUrl), rawLoc).toString()
+                    if (!isSafeReleaseUrl(resolved)) {
+                        val host = runCatching { Uri.parse(resolved).host }.getOrNull().orEmpty()
+                        return@withContext DownloadResult.Failure("Blocked host: $host")
+                    }
                     conn.disconnect()
-                    activeUrl = nextLoc
+                    activeUrl = resolved
                     hops++
                     continue
                 }
                 break
             }
 
-            val activeConn = connection ?: return@withContext null
-            if (responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+            val activeConn = connection ?: return@withContext DownloadResult.Failure("No connection")
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                return@withContext DownloadResult.Failure("HTTP $responseCode")
+            }
 
             val contentType = activeConn.contentType?.lowercase(Locale.ROOT).orEmpty()
-            if (contentType.contains("text/html")) return@withContext null
+            if (contentType.contains("text/html")) {
+                return@withContext DownloadResult.Failure("Unexpected HTML response")
+            }
 
             val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 activeConn.contentLengthLong
             } else {
                 activeConn.contentLength.toLong()
             }
-            if (totalBytes > MAX_APK_BYTES) return@withContext null
+            if (totalBytes > MAX_APK_BYTES) {
+                return@withContext DownloadResult.Failure("File too large")
+            }
 
             var downloaded = 0L
             var lastEmitMs = 0L
@@ -316,7 +337,7 @@ object AppUpdateChecker {
                         downloaded += read
                         if (downloaded > MAX_APK_BYTES) {
                             partFile.delete()
-                            return@withContext null
+                            return@withContext DownloadResult.Failure("File too large")
                         }
                         output.write(buffer, 0, read)
                         val now = System.currentTimeMillis()
@@ -331,7 +352,7 @@ object AppUpdateChecker {
 
             if (!isValidApkFile(partFile)) {
                 partFile.delete()
-                return@withContext null
+                return@withContext DownloadResult.Failure("Invalid APK file")
             }
 
             // Clean up any older cached APK files
@@ -348,13 +369,13 @@ object AppUpdateChecker {
             }
 
             onProgress(targetFile.length(), targetFile.length())
-            targetFile
+            DownloadResult.Success(targetFile)
         } catch (ce: CancellationException) {
             partFile.delete()
             throw ce
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             partFile.delete()
-            null
+            DownloadResult.Failure(e.javaClass.simpleName)
         } finally {
             connection?.disconnect()
         }

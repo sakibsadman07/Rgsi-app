@@ -372,16 +372,19 @@ fun AppUpdateBottomSheet(
                                         .padding(top = 1.dp)
                                         .size(18.dp)
                                 )
-                                Text(
-                                    text = if (downloadState.isInstallError) {
+                                    val baseMsg = if (downloadState.isInstallError) {
                                         strings.updateInstallFailed
                                     } else {
                                         strings.updateDownloadFailed
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    }
+                                    Text(
+                                        text = if (!downloadState.detail.isNullOrBlank()) {
+                                            "$baseMsg (${downloadState.detail})"
+                                        } else baseMsg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
                             }
                             TextButton(
                                 onClick = onOpenReleasesFallback,
