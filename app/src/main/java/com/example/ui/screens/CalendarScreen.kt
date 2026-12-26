@@ -85,7 +85,8 @@ fun CalendarScreen(
     selectedTeacher: TeacherEntry? = null,
     onClearTeacherView: () -> Unit = {},
     selectedDepartmentName: String? = null,
-    routineNeedsReview: Boolean = false
+    routineNeedsReview: Boolean = false,
+    teachers: List<TeacherEntry> = DefaultScheduleData.defaultTeachers
 ) {
     val todayCal = remember(nowMillis / 60_000L) {
         Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -522,7 +523,8 @@ fun CalendarScreen(
                     entry = entry,
                     strings = strings,
                     status = if (isSelectedToday) LocaleUtils.computeClassStatus(entry, nowMillis) else null,
-                    nowMillis = if (isSelectedToday) nowMillis else null
+                    nowMillis = if (isSelectedToday) nowMillis else null,
+                    teachers = teachers
                 )
             }
         } else if (selectedTeacher != null && routineState is UiState.Success) {

@@ -282,6 +282,37 @@ data class RoutineEntry(
         return false
     }
 
+    /**
+     * Resolves the teacher's full name for display:
+     * 1) Prefers [teacher] when it holds a real full name (not just duplicating [teacherCode]).
+     * 2) Otherwise matches [teacherCode]/[teacher] against [teachers] (same department first).
+     * 3) Falls back to whichever field is non-blank.
+     */
+    fun resolveTeacherFullName(
+        teachers: List<TeacherEntry> = DefaultScheduleData.defaultTeachers
+    ): String? {
+        val rawName = teacher.trim()
+        val rawCode = teacherCode.trim()
+        if (rawName.isNotEmpty() && !rawName.equals(rawCode, ignoreCase = true)) {
+            return rawName
+        }
+        val lookupKey = rawCode.ifBlank { rawName }
+        if (lookupKey.isNotEmpty()) {
+            val active = teachers.filter { it.name.isNotBlank() }
+            val matched = active.firstOrNull {
+                it.departmentId == departmentId && (
+                    it.abbreviation.trim().equals(lookupKey, ignoreCase = true) ||
+                        it.name.trim().equals(lookupKey, ignoreCase = true)
+                    )
+            } ?: active.firstOrNull {
+                it.abbreviation.trim().equals(lookupKey, ignoreCase = true) ||
+                    it.name.trim().equals(lookupKey, ignoreCase = true)
+            }
+            if (matched != null) return matched.name.trim()
+        }
+        return rawName.ifBlank { rawCode }.takeIf { it.isNotEmpty() }
+    }
+
     /** Normalized key matching identical class slots across departments (ignores id & departmentId). */
     val sharedSlotKey: String
         get() = listOf(

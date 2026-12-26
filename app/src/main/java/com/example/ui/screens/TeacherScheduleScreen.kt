@@ -793,9 +793,9 @@ private fun TeacherClassCard(
         onClick = if (hasExpandableDetails) ({ expanded = !expanded }) else null,
         onClickLabel = if (hasExpandableDetails) strings.lpgTapForDetails else null,
         modifier = Modifier.testTag("teacher_class_card_${merged.key}"),
-        horizontalPadding = 18.dp,
-        verticalPadding = 18.dp,
-        verticalSpacing = 7.dp
+        horizontalPadding = 19.dp,
+        verticalPadding = 19.dp,
+        verticalSpacing = 7.5.dp
     ) {
         // 1. Bold subject-colored title + inline Live / Finished badge + expand chevron
         Row(
@@ -810,7 +810,7 @@ private fun TeacherClassCard(
             ) {
                 Text(
                     text = entry.subject.ifBlank { strings.infoNotAdded },
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.5.sp),
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                     maxLines = 2,
@@ -845,7 +845,7 @@ private fun TeacherClassCard(
         // 2. Clean compact meta line (time · department · room)
         Text(
             text = metaLine,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.5.sp),
             fontWeight = FontWeight.Medium,
             color = metaColor,
             maxLines = 2,

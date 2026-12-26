@@ -120,6 +120,7 @@ import com.example.data.AppLanguage
 import com.example.data.ClassStatus
 import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
+import com.example.data.TeacherEntry
 import com.example.data.parseHexColor
 import com.example.ui.theme.AppBackgroundConfig
 import com.example.ui.theme.FrostedCardShape
@@ -311,9 +312,23 @@ fun RgsiPatternBackground(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithCache {
+                            val leftEdgeScrim = if (isDark) {
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color(0xFF04060D).copy(alpha = 0.50f),
+                                        Color(0xFF04060D).copy(alpha = 0.20f),
+                                        Color.Transparent
+                                    ),
+                                    startX = 0f,
+                                    endX = size.width * 0.58f
+                                )
+                            } else null
                             onDrawWithContent {
                                 drawContent()
                                 drawRect(color = veilColor)
+                                if (leftEdgeScrim != null) {
+                                    drawRect(brush = leftEdgeScrim)
+                                }
                             }
                         }
                 )
@@ -412,7 +427,8 @@ fun RoutinePeriodCard(
     status: ClassStatus? = null,
     nowMillis: Long? = null,
     showBreakdownDefault: Boolean = false,
-    isNextClass: Boolean = false
+    isNextClass: Boolean = false,
+    teachers: List<TeacherEntry> = DefaultScheduleData.defaultTeachers
 ) {
     val accent = LocalAccentGradient.current
     val subjectColor = remember(entry.subject, entry.subjectColorHex) {
@@ -434,8 +450,8 @@ fun RoutinePeriodCard(
     val timeRangeShort = remember(startTimeShort, endTimeShort, strings.lang) {
         if (strings.lang == AppLanguage.BN) "$startTimeShort – $endTimeShort" else "$startTimeShort to $endTimeShort"
     }
-    val teacherShort = remember(entry.teacher, entry.teacherCode) {
-        entry.teacherCode.trim().ifBlank { entry.teacher.trim() }.takeIf { it.isNotEmpty() }
+    val teacherFullName = remember(entry.teacher, entry.teacherCode, entry.departmentId, teachers) {
+        entry.resolveTeacherFullName(teachers)
     }
     val roomShort = remember(entry.room, strings.room, strings.lang) {
         val clean = entry.room.trim()
@@ -443,8 +459,8 @@ fun RoutinePeriodCard(
             "${strings.room} ${LocaleUtils.localizeDigits(clean, strings.lang)}"
         } else null
     }
-    val metaLine = remember(timeRangeShort, teacherShort, roomShort) {
-        listOfNotNull(timeRangeShort, teacherShort, roomShort).joinToString(" · ")
+    val metaLine = remember(timeRangeShort, teacherFullName, roomShort) {
+        listOfNotNull(timeRangeShort, teacherFullName, roomShort).joinToString(" · ")
     }
     val minuteBucket = nowMillis?.div(60_000L)
     val countdown = remember(entry.id, entry.startTime, entry.endTime, minuteBucket, status) {
@@ -463,9 +479,9 @@ fun RoutinePeriodCard(
             subjectColor = null,
             isFinished = isFinished,
             modifier = modifier.testTag("free_period_card_${entry.id}"),
-            horizontalPadding = 18.dp,
-            verticalPadding = 16.dp,
-            verticalSpacing = 5.dp
+            horizontalPadding = 19.dp,
+            verticalPadding = 17.dp,
+            verticalSpacing = 5.5.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -522,9 +538,9 @@ fun RoutinePeriodCard(
         onClick = if (entry.isCombined) ({ expanded = !expanded }) else null,
         onClickLabel = if (entry.isCombined) strings.combinedBreakdown else null,
         modifier = modifier.testTag("routine_card_${entry.id}"),
-        horizontalPadding = 18.dp,
-        verticalPadding = 18.dp,
-        verticalSpacing = 7.dp
+        horizontalPadding = 19.dp,
+        verticalPadding = 19.dp,
+        verticalSpacing = 7.5.dp
     ) {
         // 1. Bold subject-colored title + inline solid pill badge (Live / Next class)
         Row(
@@ -539,7 +555,7 @@ fun RoutinePeriodCard(
             ) {
                 Text(
                     text = entry.subject,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.5.sp),
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                     maxLines = 2,
@@ -578,13 +594,13 @@ fun RoutinePeriodCard(
             }
         }
 
-        // 2. Clean compact meta line (8:00 to 10:25 · MR · Room 2203)
+        // 2. Clean meta line (8:00 to 10:25 · Md. Musfikur Rahman · Room 2203)
         Text(
             text = metaLine,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.5.sp),
             fontWeight = FontWeight.Medium,
             color = metaColor,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
 

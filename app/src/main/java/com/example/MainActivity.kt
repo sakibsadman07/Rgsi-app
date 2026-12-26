@@ -698,7 +698,8 @@ private fun GuestAppShell(
                                         selectedTeacher = null,
                                         onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
                                         selectedDepartmentName = selectedDept?.nameEn,
-                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false,
+                                        teachers = allTeachers
                                     )
                                     AppTab.ROUTINE -> RoutineScreen(
                                         routineState = routineState,
@@ -708,7 +709,8 @@ private fun GuestAppShell(
                                         selectedTeacher = null,
                                         onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
                                         selectedDepartmentName = selectedDept?.nameEn,
-                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false,
+                                        teachers = allTeachers
                                     )
                                     AppTab.CALENDAR -> CalendarScreen(
                                         routineState = routineState,
@@ -719,7 +721,8 @@ private fun GuestAppShell(
                                         selectedTeacher = null,
                                         onClearTeacherView = { scope.launch { prefsRepo.setSelectedTeacher(null) } },
                                         selectedDepartmentName = selectedDept?.nameEn,
-                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false,
+                                        teachers = allTeachers
                                     )
                                     AppTab.EXAMS -> ExamsScreen(
                                         examsState = examsState,
@@ -1077,7 +1080,8 @@ private fun AuthenticatedAppShell(
                                         selectedTeacher = null,
                                         onClearTeacherView = { vm.selectTeacher(null) },
                                         selectedDepartmentName = selectedDept?.nameEn,
-                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false,
+                                        teachers = allTeachers
                                     )
 
                                     AppTab.ROUTINE -> RoutineScreen(
@@ -1088,7 +1092,8 @@ private fun AuthenticatedAppShell(
                                         selectedTeacher = null,
                                         onClearTeacherView = { vm.selectTeacher(null) },
                                         selectedDepartmentName = selectedDept?.nameEn,
-                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false,
+                                        teachers = allTeachers
                                     )
 
                                     AppTab.CALENDAR -> CalendarScreen(
@@ -1100,7 +1105,8 @@ private fun AuthenticatedAppShell(
                                         selectedTeacher = null,
                                         onClearTeacherView = { vm.selectTeacher(null) },
                                         selectedDepartmentName = selectedDept?.nameEn,
-                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false
+                                        routineNeedsReview = selectedDept?.effectiveRoutineReviewed == false,
+                                        teachers = allTeachers
                                     )
 
                                     AppTab.EXAMS -> ExamsScreen(

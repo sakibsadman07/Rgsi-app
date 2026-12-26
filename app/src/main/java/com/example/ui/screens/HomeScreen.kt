@@ -150,7 +150,8 @@ fun HomeScreen(
     selectedTeacher: TeacherEntry? = null,
     onClearTeacherView: () -> Unit = {},
     selectedDepartmentName: String? = null,
-    routineNeedsReview: Boolean = false
+    routineNeedsReview: Boolean = false,
+    teachers: List<TeacherEntry> = DefaultScheduleData.defaultTeachers
 ) {
     val accent = LocalAccentGradient.current
     val currentMinuteBucket = nowMillis / 60_000L
@@ -558,7 +559,8 @@ fun HomeScreen(
                             strings = strings,
                             status = todayStatuses[entry.id],
                             nowMillis = nowMillis,
-                            isNextClass = entry.id == nextClassId
+                            isNextClass = entry.id == nextClassId,
+                            teachers = teachers
                         )
                     }
                 } else {
@@ -594,7 +596,8 @@ fun HomeScreen(
                             RoutinePeriodCard(
                                 entry = entry,
                                 strings = strings,
-                                status = ClassStatus.FINISHED
+                                status = ClassStatus.FINISHED,
+                                teachers = teachers
                             )
                         }
                     } else {
@@ -606,7 +609,8 @@ fun HomeScreen(
                                 entry = entry,
                                 strings = strings,
                                 status = null,
-                                isNextClass = entry.id == firstNextClassId
+                                isNextClass = entry.id == firstNextClassId,
+                                teachers = teachers
                             )
                         }
                     }

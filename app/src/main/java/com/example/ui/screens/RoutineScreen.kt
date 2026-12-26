@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassDay
 import com.example.data.ClassStatus
+import com.example.data.DefaultScheduleData
 import com.example.data.RoutineEntry
 import com.example.data.SyncSnapshot
 import com.example.data.TeacherEntry
@@ -72,7 +73,8 @@ fun RoutineScreen(
     selectedTeacher: TeacherEntry? = null,
     onClearTeacherView: () -> Unit = {},
     selectedDepartmentName: String? = null,
-    routineNeedsReview: Boolean = false
+    routineNeedsReview: Boolean = false,
+    teachers: List<TeacherEntry> = DefaultScheduleData.defaultTeachers
 ) {
     val allEntriesForRollover = remember(routineState) {
         (routineState as? UiState.Success)?.data?.items.orEmpty()
@@ -394,7 +396,8 @@ fun RoutineScreen(
                                 status = if (isViewingToday) liveStatuses[entry.id] else null,
                                 nowMillis = if (isViewingToday) nowMillis else null,
                                 showBreakdownDefault = entry.isCombined,
-                                isNextClass = entry.id == nextClassId
+                                isNextClass = entry.id == nextClassId,
+                                teachers = teachers
                             )
                         }
                     }

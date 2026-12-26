@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -699,9 +700,9 @@ fun TimelinePastelCardShell(
     isFinished: Boolean = false,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
-    horizontalPadding: Dp = 18.dp,
-    verticalPadding: Dp = 18.dp,
-    verticalSpacing: Dp = 7.dp,
+    horizontalPadding: Dp = 19.dp,
+    verticalPadding: Dp = 19.dp,
+    verticalSpacing: Dp = 7.5.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val accent = LocalAccentGradient.current
@@ -737,19 +738,23 @@ fun TimelinePastelCardShell(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left timeline start-to-end time rail (e.g. "8:00" / "to 10:25")
+        // Left timeline start-to-end time rail (+50% larger for quick scanning)
         Column(
             modifier = Modifier
-                .width(60.dp)
-                .padding(top = verticalPadding + 1.dp),
+                .width(82.dp)
+                .padding(top = verticalPadding - 1.dp),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = startTimeLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 22.5.sp,
+                    lineHeight = 26.sp,
+                    letterSpacing = (-0.3).sp
+                ),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground.copy(
                     alpha = if (isFinished) 0.62f else 0.95f
@@ -760,7 +765,11 @@ fun TimelinePastelCardShell(
             if (!endTimeLabel.isNullOrBlank()) {
                 Text(
                     text = endTimeLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
+                        letterSpacing = (-0.2).sp
+                    ),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground.copy(
                         alpha = if (isFinished) 0.45f else 0.68f
@@ -805,7 +814,7 @@ fun TimelinePastelCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 104.dp)
+                        .heightIn(min = 108.dp)
                         .finishedClassSeasonalFinish(
                             season = if (isFinished) accent.activeSeason else AppSeason.NONE,
                             progress = finishedProgress,

@@ -27,9 +27,9 @@ object AppBackgroundConfig {
         lightBackgroundRes = R.drawable.bg_light_topo,
         darkFallbackColor = DarkBackground,
         lightFallbackColor = LightBackground,
-        darkVeilColor = Color(0xFF05060A).copy(alpha = 0.24f),
+        darkVeilColor = Color(0xFF04060D).copy(alpha = 0.28f),
         lightVeilColor = Color.White.copy(alpha = 0.18f),
-        darkAmbientGlowColor = Color(0xFFA78BFA).copy(alpha = 0.09f),
+        darkAmbientGlowColor = Color(0xFF60A5FA).copy(alpha = 0.08f),
         lightAmbientGlowColor = Color.White.copy(alpha = 0.16f)
     )
 }
